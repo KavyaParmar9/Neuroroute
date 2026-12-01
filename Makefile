@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 N ?= 10
 
-.PHONY: setup models data smoke test lint baselines router summary app
+.PHONY: setup models data smoke test lint baselines router summary app heldout heldout-think
 setup:            ## create venv and install deps
 	python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 models:           ## pull all Ollama models
@@ -20,5 +20,11 @@ router:
 	$(PY) -m bench.run --system router --per-type $(N)
 summary:
 	$(PY) -m bench.run --summary
+heldout:          ## held-out evaluation (items 11+ per type, never tuned on) - ~1.5 h
+	for s in fixed:S fixed:M fixed:L fixed:L+rag; do $(PY) -m bench.run --split heldout --system $$s; done
+	$(PY) -m bench.run --split heldout --system router --no-cloud
+	$(PY) -m bench.run --split heldout --summary
+heldout-think:    ## reasoning-always baseline on held-out - ~3 h, run overnight
+	$(PY) -m bench.run --split heldout --system fixed:L+think
 app:
 	.venv/bin/streamlit run app.py

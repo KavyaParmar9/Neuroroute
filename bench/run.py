@@ -6,6 +6,8 @@ Examples:
   python -m bench.run --system fixed:L+think --per-type 15        # slow baseline: use a subset
   python -m bench.run --system fixed:L+rag
   python -m bench.run --summary                                   # table over all saved runs
+  python -m bench.run --split heldout --system router             # held-out set (items 11+ of each type)
+  python -m bench.run --split heldout --summary
 """
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ import time
 
 import pandas as pd
 
-from bench.datasets import load
+from bench.datasets import DEV_PER_TYPE, load
 from bench.grade import is_correct
 from neuroroute.infra import ROOT
 from neuroroute.planner import fixed_plan
@@ -32,11 +34,20 @@ def parse_system(s: str):
     return fixed_plan(tier, think="think" in mods, retrieve="rag" in mods, verify="verify" in mods)
 
 
-def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud: bool) -> pd.DataFrame:
+def runs_dir(split: str):
+    return RUNS if split == "dev" else RUNS / split
+
+
+def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud: bool,
+        split: str = "dev") -> pd.DataFrame:
     nr = NeuroRoute(allow_cloud=allow_cloud)
-    items = load(types, per_type)
-    out_path = RUNS / f"{system.replace(':', '_').replace('+', '-')}.jsonl"
-    RUNS.mkdir(parents=True, exist_ok=True)
+    if split == "dev":
+        items = load(types, per_type or DEV_PER_TYPE)
+    else:
+        items = load(types, per_type, offset=DEV_PER_TYPE)
+    out_dir = runs_dir(split)
+    out_path = out_dir / f"{system.replace(':', '_').replace('+', '-')}.jsonl"
+    out_dir.mkdir(parents=True, exist_ok=True)
     done = {json.loads(l)["id"] for l in out_path.read_text().splitlines()} if out_path.exists() else set()
     t_start = time.time()
     with open(out_path, "a") as f:
@@ -48,18 +59,18 @@ def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud:
             row = {"id": item["id"], "type": item["type"], "system": system, "correct": is_correct(item, tr.answer),
                    "latency_s": tr.latency_s, "cost_usd": tr.cost_usd, "confidence": tr.confidence,
                    "final_tier": tr.final_tier, "n_steps": len(tr.steps), "stop": tr.stop_reason,
-                   "answer": tr.answer[:300]}
+                   "answer": tr.answer}
             f.write(json.dumps(row) + "\n")
             f.flush()
             mark = {True: "✓", False: "✗", None: "·"}[row["correct"]]
             print(f"[{k}/{len(items)}] {mark} {item['type']:<10} {tr.final_tier:<5} {tr.latency_s:6.1f}s "
                   f"${tr.cost_usd:.6f}  {item['id']}", flush=True)
     print(f"done in {(time.time() - t_start) / 60:.1f} min -> {out_path}")
-    return summary()
+    return summary(split)
 
 
-def summary() -> pd.DataFrame:
-    rows = [json.loads(l) for p in RUNS.glob("*.jsonl") for l in p.read_text().splitlines() if l.strip()]
+def summary(split: str = "dev") -> pd.DataFrame:
+    rows = [json.loads(l) for p in runs_dir(split).glob("*.jsonl") for l in p.read_text().splitlines() if l.strip()]
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows)
@@ -81,6 +92,8 @@ if __name__ == "__main__":
     ap.add_argument("--types", nargs="*", default=None)
     ap.add_argument("--no-cloud", action="store_true", help="router may not escalate to DeepSeek")
     ap.add_argument("--summary", action="store_true")
+    ap.add_argument("--split", default="dev", choices=["dev", "heldout"],
+                    help="dev = items 1-10 per type (used while tuning); heldout = items 11+ (never tuned on)")
     a = ap.parse_args()
     pd.set_option("display.width", 160)
-    print((summary() if a.summary else run(a.system, a.per_type, a.types, not a.no_cloud)).to_string())
+    print((summary(a.split) if a.summary else run(a.system, a.per_type, a.types, not a.no_cloud, a.split)).to_string())

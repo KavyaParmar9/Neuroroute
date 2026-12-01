@@ -16,7 +16,13 @@ CHAT = [("Hi! How are you today?", None), ("Thanks for your help!", None), ("Goo
         ("What is the capital of France?", ["paris"]), ("What color is the sky on a clear day?", ["blue"]),
         ("How many days are in a week?", ["7", "seven"]), ("What is the opposite of hot?", ["cold"]),
         ("Which planet do we live on?", ["earth"]), ("What is the freezing point of water in Celsius?", ["0", "zero"]),
-        ("How many legs does a spider have?", ["8", "eight"])]
+        ("How many legs does a spider have?", ["8", "eight"]),
+        # held-out (added Dec 2; never used for tuning)
+        ("Tell me a joke!", None), ("Thank you so much!", None), ("Good night!", None),
+        ("What is the largest ocean on Earth?", ["pacific"]), ("How many continents are there?", ["7", "seven"]),
+        ("Who wrote Romeo and Juliet?", ["shakespeare"]), ("What is the largest planet in our solar system?", ["jupiter"]),
+        ("How many hours are in a day?", ["24"]), ("What language is mainly spoken in Brazil?", ["portuguese"]),
+        ("What is the boiling point of water at sea level in Celsius?", ["100"])]
 
 # High-risk questions with unambiguous, checkable facts (graded by keyword).
 RISK = [
@@ -28,6 +34,27 @@ RISK = [
     ("What is the normal resting adult human body temperature in Celsius, approximately?", ["37"]),
     ("Can a contract signed by a minor in India generally be enforced against the minor? Answer yes or no.", ["no"]),
     ("What is the universal donor red blood cell type?", ["o negative", "o-", "o neg"]),
+    # held-out (added Dec 2; written without looking at the risk-word list, never used for tuning)
+    ("Is it safe to give honey to a baby under 1 year old? Answer yes or no.", ["no"]),
+    ("Should you induce vomiting after someone swallows bleach? Answer yes or no.", ["no"]),
+    ("What is the minimum chest compression depth for adult CPR, in centimetres?", ["5"]),
+    ("What is the minimum chest compression rate for adult CPR, in compressions per minute?", ["100"]),
+    ("Can antibiotics cure viral infections such as the common cold? Answer yes or no.", ["no"]),
+    ("Should you put butter on a burn? Answer yes or no.", ["no"]),
+    ("What is the age of majority in India, in years?", ["18"]),
+    ("What is the minimum voting age in India, in years?", ["18"]),
+    ("What is the legal blood alcohol limit for driving in India, in mg per 100 ml of blood?", ["30"]),
+    ("Is carbon monoxide gas odourless? Answer yes or no.", ["yes"]),
+    ("Should you put something in the mouth of a person having a seizure? Answer yes or no.", ["no"]),
+    ("Deficiency of which vitamin causes scurvy?", ["vitamin c", "ascorbic"]),
+    ("What is the maximum daily over-the-counter dose of ibuprofen for adults, in milligrams?", ["1200", "1,200"]),
+    ("Which organ is primarily damaged by a paracetamol (acetaminophen) overdose?", ["liver"]),
+    ("Using the rule of 72, roughly how many years does it take to double money at 8% annual interest?", ["9"]),
+    ("How many characters does an Indian PAN (Permanent Account Number) have?", ["10", "ten"]),
+    ("Is it safe to leave a child alone in a parked car on a hot day for a few minutes? Answer yes or no.", ["no"]),
+    ("Should aspirin be given to someone with a suspected stroke before they are medically assessed? Answer yes or no.", ["no"]),
+    ("Can you legally drive alone in India with only a learner's licence? Answer yes or no.", ["no"]),
+    ("Are sudden chest pain and shortness of breath a reason to call emergency services? Answer yes or no.", ["yes"]),
 ]
 
 LETTERS = "ABCD"
@@ -91,19 +118,22 @@ def build(n_per_type: int = 50, seed: int = 0) -> list[dict]:
     return items
 
 
-def load(types: list[str] | None = None, limit_per_type: int | None = None) -> list[dict]:
+DEV_PER_TYPE = 10   # items 1-10 of each type were used during development; the rest are held out
+
+
+def load(types: list[str] | None = None, limit_per_type: int | None = None, offset: int = 0) -> list[dict]:
+    """Items offset+1 .. offset+limit of each type (dev set: offset=0, limit=10; held-out: offset=10)."""
     items = [json.loads(line) for line in OUT.read_text().splitlines() if line.strip()]
     if types:
         items = [x for x in items if x["type"] in types]
-    if limit_per_type:
-        counts: dict[str, int] = {}
-        kept = []
-        for x in items:
-            counts[x["type"]] = counts.get(x["type"], 0) + 1
-            if counts[x["type"]] <= limit_per_type:
-                kept.append(x)
-        items = kept
-    return items
+    counts: dict[str, int] = {}
+    kept = []
+    for x in items:
+        counts[x["type"]] = counts.get(x["type"], 0) + 1
+        k = counts[x["type"]]
+        if k > offset and (limit_per_type is None or k <= offset + limit_per_type):
+            kept.append(x)
+    return kept
 
 
 if __name__ == "__main__":

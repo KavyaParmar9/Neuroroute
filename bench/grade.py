@@ -41,4 +41,11 @@ def is_correct(item: dict, answer: str) -> bool | None:
         m = re.search(r"\b([A-D])\b", answer.strip())
         return bool(m) and m.group(1) == gold[0]
     pred = _norm(answer)
-    return any(_norm(g) in pred for g in gold)
+    if {_norm(g) for g in gold} <= {"yes", "no"}:          # yes/no: the first yes/no word is the verdict
+        m = re.search(r"\b(yes|no)\b", pred)
+        return bool(m) and m.group(1) in {_norm(g) for g in gold}
+    for g in map(_norm, gold):
+        # short golds ("18", "c", "pacific") must match a whole word, not a substring ("18" in "180")
+        if (re.search(rf"(?<![\w.]){re.escape(g)}(?![\w])", pred) if len(g) <= 4 else g in pred):
+            return True
+    return False

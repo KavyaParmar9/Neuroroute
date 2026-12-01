@@ -83,6 +83,15 @@ python -m bench.run --system router --per-type 10       # NeuroRoute
 python -m bench.run --summary                           # comparison table
 ```
 
+**Held-out evaluation.** Items 1–10 of each type are the *dev* set used while tuning. Everything after
+that is held out and gives the reported results:
+
+```bash
+make heldout          # all fast systems on the held-out split (~1.5 h)
+make heldout-think    # reasoning-always baseline (~3 h)
+python -m bench.run --split heldout --summary
+```
+
 System names: `router`, or `fixed:<TIER>[+think][+rag][+verify]`. Runs resume where they stopped, and model
 responses are cached in `data/cache.sqlite`, so re-runs cost no time or API budget. Compare systems on the
 same `--per-type`.

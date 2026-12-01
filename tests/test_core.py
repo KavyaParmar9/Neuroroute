@@ -190,3 +190,24 @@ def test_router_agreement_stops_escalation():
     tr = nr.answer("Ravi buys 7 pens at 12 rupees each and pays 100. What change?", plan=plan, task_type="math")
     assert llm.calls == [("M", False), ("L", False), ("L", True)]
     assert tr.stop_reason == "agreement" and "agrees with L" in tr.steps[-1].detail
+
+
+def test_grading_yes_no_and_short_answers():
+    assert not is_correct({"type": "risk", "gold": ["no"]}, "Yes, it is not safe")   # verdict is the first yes/no
+    assert is_correct({"type": "risk", "gold": ["no"]}, "No. It is dangerous.")
+    assert not is_correct({"type": "risk", "gold": ["18"]}, "About 180 days")       # whole-word match for short golds
+    assert is_correct({"type": "risk", "gold": ["18"]}, "It is 18 years.")
+    assert not is_correct({"type": "risk", "gold": ["5"]}, "2.5 inches")
+
+
+def test_heldout_split_disjoint(tmp_path, monkeypatch):
+    import json
+
+    import bench.datasets as ds
+    rows = [{"id": f"{t}-{i}", "type": t} for t in ("math", "rag") for i in range(15)]
+    path = tmp_path / "bench.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    monkeypatch.setattr(ds, "OUT", path)
+    dev = {x["id"] for x in ds.load(limit_per_type=10)}
+    held = {x["id"] for x in ds.load(offset=10)}
+    assert len(dev) == 20 and len(held) == 10 and not dev & held
