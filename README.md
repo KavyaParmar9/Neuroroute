@@ -23,8 +23,9 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 
 ## Features
 
-- **Complexity estimator**: interpretable features → task type, difficulty, risk, retrieval need; a learned
-  version predicts the cheapest tier likely to answer correctly.
+- **Complexity estimator**: interpretable features → task type, difficulty, risk, retrieval need. A learned
+  version that predicts the cheapest tier likely to answer correctly is planned; until it is trained, the
+  heuristic estimator is used.
 - **Dynamic plan per query**: tool use, retrieval, model tier, reasoning on/off, verification, budgets.
 - **Confidence estimation**: format checks, truncation, hedging, tier prior, cross-family verifier.
 - **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping.
@@ -98,35 +99,57 @@ same `--per-type`.
 
 ## Results
 
-**Preliminary (Dec 1):** 55 graded queries (10 per type: arithmetic, GSM8K, MMLU, SQuAD, plus small talk
-and high-risk), deterministic decoding (temperature 0, seed 42), local models only. Laptop with Intel Arc
-iGPU, thermally throttled. Cost uses placeholder shadow prices.
+**Held-out set:** 185 graded queries never used for tuning (items 11 and up of each type: 40 arithmetic,
+40 GSM8K, 40 MMLU, 40 SQuAD, 18 high-risk, 7 small talk; 3 more small-talk items are greetings with no
+gold answer). Deterministic decoding (temperature 0, seed 42), local models only. Laptop with an Intel
+Arc iGPU, thermally throttled. Costs use placeholder shadow prices.
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
-| fixed:S (0.6B) | 38.2% | 0.96 s | 0.62 s | $0.0035 |
-| fixed:M (4B) | 69.1% | 8.30 s | 2.04 s | $0.0172 |
-| fixed:L (8B) | 74.5% | 5.84 s | 2.15 s | $0.0192 |
-| fixed:L+rag (8B + retrieval always) | 80.0% | 8.78 s | 5.35 s | $0.0736 |
-| fixed:L+think (8B + reasoning always) | 74.5% | 64.44 s | 50.71 s | $0.1638 |
-| **NeuroRoute** | **90.9%** | **6.99 s** | **3.80 s** | **$0.0250** |
+| fixed:S (0.6B) | 40.0% | 0.94 s | 0.65 s | $0.0034 |
+| fixed:M (4B) | 67.6% | 7.69 s | 2.97 s | $0.0167 |
+| fixed:L (8B) | 73.5% | 6.02 s | 2.42 s | $0.0203 |
+| fixed:L+rag (8B + retrieval always) | 83.2% | 8.90 s | 5.68 s | $0.0778 |
+| fixed:L+think (8B + reasoning always) | 65.4% | 74.20 s | 60.39 s | $0.1862 |
+| **NeuroRoute** | **84.3%** | **9.87 s** | **3.09 s** | **$0.0375** |
 
 | Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute |
 |---|---|---|---|---|
-| arithmetic | 100% | 80% | 90% (96 s) | 100% (calculator, 0 s) |
-| math (GSM8K) | 90% | 90% | 100% (83 s) | 100% |
-| multiple choice (MMLU) | 60% | 60% | 60% | 70% |
-| reading (SQuAD) | 10% | 90% | 10% | 80% |
-| high-risk | 100% | 62.5% | 100% | 100% |
+| arithmetic | 100% | 92.5% | 87.5% | 100% (calculator, 0 s) |
+| math (GSM8K) | 92.5% | 90% | 82.5% | 92.5% |
+| multiple choice (MMLU) | 70% | 67.5% | 60% | 67.5% |
+| reading (SQuAD) | 17.5% | 90% | 15% | 82.5% |
+| high-risk | 94.4% | 61.1% | 88.9% | 72.2% |
+| small talk | 100% | 100% | 100% | 85.7% |
 
-Reasoning on every query costs 9.2x NeuroRoute's mean latency for lower accuracy (74.5% vs 90.9%): it spends
-~96 s on arithmetic the calculator answers instantly. Retrieving on every query helps reading questions but distracts the model elsewhere (high-risk 62.5%,
-arithmetic 80%). NeuroRoute's retrieval probe searches only when the best passage scores high enough, and passages are read
-by the 8B model.
-Reasoning is its own escalation step (4B → 8B → 8B + reasoning → cloud), and two models agreeing on an
-answer counts as confidence. The hardest GSM8K item now resolves on 8B without reasoning (103 s, was 174 s).
-These numbers come from the set used during development. Final
-numbers will come from a held-out set.
+What this shows:
+
+- NeuroRoute has the highest accuracy, at half the cost of retrieving on every query and 7.5x less mean
+  latency than reasoning on every query.
+- Reasoning on every query is the worst local system (65.4%). With a 1,024-token reasoning cap, 20 of 188
+  answers came back empty because the model was still reasoning when the cap hit.
+- Retrieving on every query helps reading questions but hurts high-risk ones (61.1%). NeuroRoute's
+  retrieval probe gets most of the reading gain (82.5%) without that loss.
+- **Weakness: high-risk detection.** The risk keywords were tuned on the dev set and catch only 6 of the 18
+  held-out high-risk questions. Most of the rest (11 of 12) go to the 0.6B model, which gets 4 of them wrong
+  (CPR depth, burns, age of majority, PAN length). The fifth error is an ibuprofen dose the 8B model got
+  wrong. A learned risk classifier is the planned fix.
+- The one small-talk miss is a grading artefact: the router answered "Português." and the grader expects
+  "portuguese".
+
+<details><summary>Dev-set results (55 queries used while tuning)</summary>
+
+| System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
+|---|---|---|---|---|
+| fixed:S | 38.2% | 0.96 s | 0.62 s | $0.0035 |
+| fixed:M | 69.1% | 8.30 s | 2.04 s | $0.0172 |
+| fixed:L | 74.5% | 5.84 s | 2.15 s | $0.0192 |
+| fixed:L+rag | 80.0% | 8.78 s | 5.35 s | $0.0736 |
+| fixed:L+think | 74.5% | 64.44 s | 50.71 s | $0.1638 |
+| NeuroRoute | 90.9% | 6.99 s | 3.80 s | $0.0250 |
+
+The drop from 90.9% to 84.3% on held-out data is mostly the high-risk gap above.
+</details>
 
 ## Project structure
 
