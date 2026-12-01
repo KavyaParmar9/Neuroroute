@@ -45,7 +45,8 @@ class LLM:
         if think and t.get("think_model"):
             t["model"] = t["think_model"]
         lim = self.cfg["limits"]
-        max_tokens = max_tokens or (lim["answer_max_tokens"] + (lim["think_max_tokens"] if think else 0))
+        # max_tokens = answer budget; reasoning budget is added on top when thinking
+        max_tokens = (max_tokens or lim["answer_max_tokens"]) + (lim["think_max_tokens"] if think else 0)
         key = Store.key({"model": t["model"], "messages": messages, "think": think, "max_tokens": max_tokens})
 
         if use_cache and (hit := self.store.get(key)):

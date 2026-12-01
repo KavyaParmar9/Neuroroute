@@ -20,6 +20,10 @@ SYSTEM = {
 }
 DEFAULT_SYSTEM = "Answer accurately and concisely."
 
+# Answer-token budget per task type. Measured: qwen3:4b-instruct averaged 180 tokens/answer and 10% of
+# answers hit the old flat 512 cap, triggering costly escalations; short-answer tasks need far fewer.
+ANSWER_TOKENS = {"mcq": 32, "rag": 64, "chat": 64, "general": 256, "code": 512, "math": 768}
+
 
 @dataclass
 class Step:
@@ -109,7 +113,8 @@ class NeuroRoute:
         ladder, think = plan.ladder(), plan.think
         for i, tier in enumerate(ladder):
             try:
-                res = self.llm.call(tier, messages, think=think, tag=tag)
+                res = self.llm.call(tier, messages, think=think, tag=tag,
+                                    max_tokens=ANSWER_TOKENS.get(est.task_type, 256))
             except BudgetExceeded as e:
                 tr.stop_reason = f"budget: {e}"
                 break
