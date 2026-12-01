@@ -1,0 +1,8 @@
+httpx
+pyyaml
+numpy
+pandas
+scikit-learn
+streamlit
+plotly
+datasets

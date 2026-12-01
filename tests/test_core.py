@@ -1,0 +1,153 @@
+"""Offline tests: no Ollama, no network, no API key."""
+import datetime as dt
+
+import pytest
+
+from bench.grade import is_correct
+from neuroroute.clients import CallResult
+from neuroroute.complexity import HeuristicEstimator
+from neuroroute.confidence import combine, format_ok, parse_verdict
+from neuroroute.infra import BudgetExceeded, RateLimiter, Store, deepseek_is_peak, price
+from neuroroute.planner import fixed_plan, plan_for
+from neuroroute.router import NeuroRoute
+from neuroroute.tools import calculator, extract_expression
+
+
+# ------------------------------------------------------------------ tools
+@pytest.mark.parametrize("q,expr,val", [
+    ("What is 17*23?", "17*23", "391"),
+    ("17 x 23 = ?", "17*23", "391"),
+    ("Calculate (12+5)/3", "(12+5)/3", "5.6666666667"),
+    ("What is 2^10?", "2**10", "1024"),
+])
+def test_calculator(q, expr, val):
+    assert extract_expression(q) == expr
+    assert calculator(expr) == val
+
+
+@pytest.mark.parametrize("q", ["What is the capital of France?", "Box 3", "How many 3 apples?", "Calculate 5"])
+def test_not_arithmetic(q):
+    assert extract_expression(q) is None
+
+
+def test_calculator_rejects_huge_power():
+    with pytest.raises(ValueError):
+        calculator("2**100000")
+
+
+# ------------------------------------------------------------------ grading
+def test_grading():
+    assert is_correct({"type": "math", "gold": ["16"]}, "100 - 84 = 16\nAnswer: 16")
+    assert not is_correct({"type": "math", "gold": ["16"]}, "Answer: 84")
+    assert is_correct({"type": "mcq", "gold": ["B"]}, "B")
+    assert not is_correct({"type": "mcq", "gold": ["B"]}, "C")
+    assert is_correct({"type": "rag", "gold": ["Denver Broncos"]}, "The Denver Broncos.")
+    assert is_correct({"type": "chat", "gold": None}, "hello") is None
+
+
+# ------------------------------------------------------------------ estimator + planner
+est = HeuristicEstimator()
+
+
+def test_estimator_types():
+    assert est.estimate("What is 17*23?").task_type == "arithmetic"
+    assert est.estimate("Hi! How are you?").task_type == "chat"
+    assert est.estimate("Ravi buys 7 pens at 12 rupees each. How much does he pay in total?").task_type == "math"
+    assert est.estimate("Which is correct?\nA) x\nB) y\nC) z\nD) w").task_type == "mcq"
+    risky = est.estimate("What is the maximum safe dosage of ibuprofen?")
+    assert risky.risk and risky.start_tier == "L"
+
+
+def test_planner():
+    assert plan_for(est.estimate("What is 17*23?")).tool == "calculator"
+    p = plan_for(est.estimate("What is the maximum safe dosage of ibuprofen?"))
+    assert p.verify and p.max_tier == "XXL"
+    assert plan_for(est.estimate("What is the maximum safe dosage of ibuprofen?"), allow_cloud=False).max_tier == "L"
+    f = fixed_plan("L", think=True, retrieve=True)
+    assert f.ladder() == ["L"] and f.label == "fixed:L+think+rag"
+
+
+# ------------------------------------------------------------------ confidence
+def test_confidence():
+    assert parse_verdict("VERDICT: CORRECT\nCONFIDENCE: 10") == 1.0
+    assert parse_verdict("VERDICT: INCORRECT CONFIDENCE: 10") == 0.0
+    assert parse_verdict("no idea") is None
+    assert combine(0.5, None) == 0.5
+    assert not format_ok("mcq", "I think the answer is unclear")
+
+
+# ------------------------------------------------------------------ pricing + limits
+def test_peak_window():
+    assert deepseek_is_peak(dt.datetime(2026, 12, 1, 2, 0, tzinfo=dt.timezone.utc))      # Tue 02:00 UTC
+    assert not deepseek_is_peak(dt.datetime(2026, 12, 1, 5, 0, tzinfo=dt.timezone.utc))  # Tue 05:00 UTC
+    assert not deepseek_is_peak(dt.datetime(2026, 12, 5, 2, 0, tzinfo=dt.timezone.utc))  # Sat
+
+
+def test_price_local():
+    tier = {"provider": "ollama", "price_in": 1.0, "price_out": 2.0}
+    assert price(tier, 1_000_000, 1_000_000) == pytest.approx(3.0)
+
+
+def test_spend_cap(tmp_path):
+    store = Store(tmp_path / "t.sqlite")
+    rl = RateLimiter(store, {"api": {"rpm": 100, "daily": 2, "max_spend_usd": 1.0}})
+    rl.acquire("api")
+    store.record("api", 1.5)
+    with pytest.raises(BudgetExceeded):
+        rl.acquire("api")
+
+
+def test_cache_roundtrip(tmp_path):
+    store = Store(tmp_path / "t.sqlite")
+    k = Store.key({"a": 1})
+    store.put(k, {"x": 2})
+    assert store.get(k) == {"x": 2} and store.get("missing") is None
+
+
+# ------------------------------------------------------------------ router with a fake LLM
+class FakeLLM:
+    """Small model returns an empty answer (low confidence) -> router must escalate."""
+
+    def __init__(self):
+        self.calls = []
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag=""):
+        self.calls.append((tier, think))
+        text = "" if tier == "S" else "Answer: 16"
+        return CallResult(tier=tier, model=f"fake-{tier}", text=text, tokens_in=10, tokens_out=5,
+                          latency_s=0.1, cost_usd=0.0)
+
+    def embed(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
+@pytest.fixture(autouse=True)
+def _no_local_index(monkeypatch, tmp_path):
+    """Keep tests independent of a locally built data/index.npz."""
+    monkeypatch.setattr("neuroroute.retrieval.INDEX", tmp_path / "index.npz")
+
+
+def test_router_tool_path():
+    llm = FakeLLM()
+    tr = NeuroRoute(llm=llm, learned=False).answer("What is 17*23?")
+    assert tr.answer == "391" and tr.final_tier == "tool" and llm.calls == []
+
+
+def test_router_escalates():
+    llm = FakeLLM()
+    tr = NeuroRoute(llm=llm, learned=False, allow_cloud=False).answer("Tell me about the history of rupees",
+                                                                      plan=None)
+    assert [c[0] for c in llm.calls][:2] == ["S", "M"]
+    assert tr.final_tier == "M" and tr.stop_reason == "confident"
+
+
+def test_router_retrieval_probe():
+    """Router searches only when the best passage clears the probe threshold."""
+    nr = NeuroRoute(llm=FakeLLM(), learned=False, allow_cloud=False)
+    nr.retriever.search = lambda q, k=3: [(0.80, "Super Bowl 50 was won by the Denver Broncos.")]
+    tr = nr.answer("Who won Super Bowl 50?")
+    assert tr.plan["retrieve"] and tr.task_type == "rag"
+    nr.retriever.search = lambda q, k=3: [(0.50, "unrelated passage")]
+    tr = nr.answer("Tell me a fun fact about owls")
+    assert not tr.plan["retrieve"]
+    assert any(s.kind == "retrieve" and "skipped" in s.detail for s in tr.steps)

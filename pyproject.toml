@@ -1,0 +1,21 @@
+[project]
+name = "neuroroute"
+version = "0.1.0"
+description = "Self-optimizing AI inference: per-query routing across models, tools, retrieval and verification"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = ["httpx", "pyyaml", "numpy", "pandas", "scikit-learn", "streamlit", "plotly", "datasets"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools]
+packages = ["neuroroute", "bench", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"

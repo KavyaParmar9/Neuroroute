@@ -1,0 +1,57 @@
+# NeuroRoute architecture
+
+## Request lifecycle
+
+```mermaid
+flowchart LR
+    Q[Query] --> CE[Complexity estimator<br/>features → task type, difficulty, risk]
+    CE --> P[Planner<br/>tool? retrieval? tier? think? verify? budget]
+    P -->|pure arithmetic| T[Calculator tool]
+    P -->|knowledge lookup| R[Retriever<br/>nomic-embed-text]
+    R --> G
+    P --> G[Generate on tier S/M/L/XL/XXL]
+    G --> C{Confidence ≥ threshold?}
+    C -->|high-risk| V[Verifier<br/>llama3.2:3b]
+    V --> C
+    C -->|yes| A[Answer + trace]
+    C -->|no, budget left| E[Escalate to next tier<br/>enable reasoning for math/risk]
+    E --> G
+    C -->|no budget / max tier| A
+    T --> A
+```
+
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| `neuroroute/complexity.py` | Feature extraction (length, number density, math/lookup/risk/code cues, MCQ format). `HeuristicEstimator` (v0) and `LearnedEstimator` (classifier trained on *cheapest tier that answered correctly*). |
+| `neuroroute/planner.py` | Converts an estimate into a `Plan`: tool, retrieval, starting tier, reasoning on/off, verification, escalation ceiling, latency/cost budget, confidence threshold. `fixed_plan()` builds the baselines. |
+| `neuroroute/router.py` | Executes the plan and records a `Trace` (every step's tier, latency, cost, confidence) plus the stop reason. |
+| `neuroroute/confidence.py` | Cheap signals (answer format, truncation, hedging, tier prior) + verifier verdict → P(correct). |
+| `neuroroute/clients.py` | One `call()` for Ollama and DeepSeek: disk cache, rate limiting, cost accounting, telemetry. |
+| `neuroroute/infra.py` | Config/.env, SQLite store (cache + usage), rate limiter with daily and spend caps, peak/off-peak pricing, CPU temperature. |
+| `neuroroute/retrieval.py` | Dense retrieval over the local corpus (cosine, numpy). |
+| `neuroroute/tools.py` | Safe AST-based calculator. |
+| `bench/` | Benchmark construction, grading, runner, summary. |
+
+## Cost model
+
+* **API tiers (DeepSeek):** real price per token, cache-hit discount, 50 % off-peak.
+* **Local tiers (Ollama):** *shadow price* — what an equivalent hosted model would cost — so that local and
+  API pipelines can be compared on one axis. Values live in `config.yaml`.
+* Every call is appended to `data/calls.jsonl` with latency, tokens, cost and CPU package temperature, so
+  thermally throttled latency samples can be identified.
+
+## Hardware notes (development laptop)
+
+Measured on an Intel Core Ultra (Meteor Lake) laptop with Arc iGPU (Vulkan), no discrete GPU:
+
+| Model | Placement | Generation | Prompt processing |
+|---|---|---|---|
+| qwen3:0.6b | CPU | ~78 tok/s | ~300 tok/s |
+| llama3.2:3b | iGPU | ~14 tok/s | ~170 tok/s |
+| qwen3:4b | iGPU | ~12 tok/s | ~90 tok/s |
+| qwen3:8b | iGPU | ~8 tok/s | ~70 tok/s |
+
+Small models are 3.4× faster on CPU than on the iGPU; larger models gain 3–5× prompt-processing speed on the
+iGPU. Placement is therefore configured per tier (`num_gpu` in `config.yaml`).

@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# secrets
+.env
+
+# generated: datasets, caches, indexes, logs, benchmark runs (regenerate with `make data`)
+data/*
+!data/.gitkeep
+!data/results/
+*.sqlite
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

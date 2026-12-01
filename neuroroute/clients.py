@@ -1,0 +1,121 @@
+"""Unified model client: one call() for Ollama and DeepSeek tiers, with caching,
+rate limiting, cost (real + shadow) accounting and per-call telemetry."""
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import asdict, dataclass, field
+
+import httpx
+
+from .infra import ROOT, BudgetExceeded, CallLog, RateLimiter, Store, load_config, price
+
+
+@dataclass
+class CallResult:
+    tier: str
+    model: str
+    text: str
+    reasoning: str = ""
+    tokens_in: int = 0
+    tokens_out: int = 0
+    cached_in: int = 0
+    latency_s: float = 0.0          # latency of the original (uncached) call
+    cost_usd: float = 0.0           # real cost for API tiers, shadow cost for local tiers
+    real_cost: bool = False
+    from_cache: bool = False
+    truncated: bool = False         # hit max tokens (e.g. thinking ran out of budget)
+    extra: dict = field(default_factory=dict)
+
+
+class LLM:
+    def __init__(self, config: dict | None = None):
+        self.cfg = config or load_config()
+        paths = self.cfg["paths"]
+        self.store = Store(ROOT / paths["cache_db"])
+        self.limiter = RateLimiter(self.store, self.cfg["providers"])
+        self.log = CallLog(ROOT / paths["calls_log"])
+        self.http = httpx.Client(timeout=None)
+
+    # ------------------------------------------------------------------ public
+    def call(self, tier: str, messages: list[dict], think: bool = False,
+             max_tokens: int | None = None, use_cache: bool = True, tag: str = "") -> CallResult:
+        t = dict(self.cfg["tiers"][tier])
+        think = think and t.get("supports_think", False)
+        if think and t.get("think_model"):
+            t["model"] = t["think_model"]
+        lim = self.cfg["limits"]
+        max_tokens = max_tokens or (lim["answer_max_tokens"] + (lim["think_max_tokens"] if think else 0))
+        key = Store.key({"model": t["model"], "messages": messages, "think": think, "max_tokens": max_tokens})
+
+        if use_cache and (hit := self.store.get(key)):
+            res = CallResult(**hit)
+            res.from_cache, res.tier = True, tier
+        else:
+            self.limiter.acquire(t["provider"])
+            fn = self._ollama if t["provider"] == "ollama" else self._deepseek
+            res = fn(tier, t, messages, think, max_tokens)
+            res.cost_usd = price(t, res.tokens_in, res.tokens_out, res.cached_in)
+            res.real_cost = t["provider"] != "ollama"
+            self.store.record(t["provider"], res.cost_usd if res.real_cost else 0.0)
+            self.store.put(key, asdict(res))
+
+        self.log.write({"tag": tag, "think": think, **{k: v for k, v in asdict(res).items()
+                                                       if k not in ("text", "reasoning")}})
+        return res
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        base = self.cfg["providers"]["ollama"]["base_url"]
+        r = self.http.post(f"{base}/api/embed", json={"model": self.cfg["embedding"]["model"], "input": texts})
+        r.raise_for_status()
+        return r.json()["embeddings"]
+
+    def spend_summary(self) -> dict:
+        return {p: dict(zip(("calls_today", "spend_today", "spend_total"), self.store.usage(p)))
+                for p in self.cfg["providers"]}
+
+    # ------------------------------------------------------------------ backends
+    def _ollama(self, tier, t, messages, think, max_tokens) -> CallResult:
+        base = self.cfg["providers"]["ollama"]["base_url"]
+        body = {"model": t["model"], "messages": messages, "stream": False,
+                "options": {"num_predict": max_tokens, "num_gpu": t.get("num_gpu", 99)}}
+        if t.get("supports_think"):
+            body["think"] = think
+        t0 = time.perf_counter()
+        r = self.http.post(f"{base}/api/chat", json=body,
+                           timeout=self.cfg["providers"]["ollama"].get("timeout_s", 600))
+        r.raise_for_status()
+        d = r.json()
+        msg = d.get("message", {})
+        return CallResult(
+            tier=tier, model=t["model"], text=msg.get("content", "").strip(),
+            reasoning=msg.get("thinking", "") or "",
+            tokens_in=d.get("prompt_eval_count", 0), tokens_out=d.get("eval_count", 0),
+            latency_s=time.perf_counter() - t0, truncated=d.get("done_reason") == "length",
+            extra={"load_s": d.get("load_duration", 0) / 1e9},
+        )
+
+    def _deepseek(self, tier, t, messages, think, max_tokens) -> CallResult:
+        p = self.cfg["providers"]["deepseek"]
+        key = os.environ.get(p["api_key_env"])
+        if not key:
+            raise BudgetExceeded(f"{p['api_key_env']} not set (put it in .env)")
+        body = {"model": t["model"], "messages": messages, "stream": False, "max_tokens": max_tokens,
+                "thinking": {"type": "enabled" if think else "disabled"}}
+        t0 = time.perf_counter()
+        for attempt in range(5):
+            r = self.http.post(f"{p['base_url']}/chat/completions", json=body, timeout=p.get("timeout_s", 300),
+                               headers={"Authorization": f"Bearer {key}"})
+            if r.status_code != 429 and r.status_code < 500:
+                break
+            time.sleep(2 ** attempt)
+        r.raise_for_status()
+        d = r.json()
+        choice, usage = d["choices"][0], d.get("usage", {})
+        return CallResult(
+            tier=tier, model=t["model"], text=(choice["message"].get("content") or "").strip(),
+            reasoning=choice["message"].get("reasoning_content") or "",
+            tokens_in=usage.get("prompt_tokens", 0), tokens_out=usage.get("completion_tokens", 0),
+            cached_in=usage.get("prompt_cache_hit_tokens", 0),
+            latency_s=time.perf_counter() - t0, truncated=choice.get("finish_reason") == "length",
+        )

@@ -1,0 +1,61 @@
+"""Turns a complexity estimate into an execution plan (the per-query computation graph)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .complexity import TIER_LADDER, Estimate
+
+
+@dataclass
+class Plan:
+    tool: str | None = None           # "calculator" or None
+    retrieve: bool = False
+    tier: str = "S"
+    think: bool = False
+    verify: bool = False
+    max_tier: str = "XL"              # escalation ceiling
+    budget_s: float = 60.0            # latency budget for the whole query
+    budget_usd: float = 0.002         # cost budget (shadow + real)
+    confidence_threshold: float = 0.7
+    label: str = "router"
+    notes: list[str] = field(default_factory=list)
+
+    def ladder(self) -> list[str]:
+        i, j = TIER_LADDER.index(self.tier), TIER_LADDER.index(self.max_tier)
+        return TIER_LADDER[i:j + 1]
+
+
+def plan_for(est: Estimate, allow_cloud: bool = True) -> Plan:
+    p = Plan(tier=est.start_tier, retrieve=est.needs_retrieval)
+    if not allow_cloud:
+        p.max_tier = "L"
+    if est.task_type == "arithmetic":
+        p.tool, p.notes = "calculator", ["pure arithmetic -> calculator, no model"]
+        return p
+    if est.task_type == "chat":
+        p.max_tier, p.budget_s = "S", 5
+        p.notes.append("small talk -> smallest model, no escalation")
+        return p
+    if est.difficulty < 0.25 and not est.risk:
+        p.confidence_threshold = 0.5   # short factual queries: accept the small model's answer
+    if est.task_type == "math":
+        p.think = est.difficulty >= 0.6
+        p.budget_s = 180
+        p.notes.append("multi-step math -> reasoning" if p.think else "math -> no-think first")
+    if est.task_type in ("code", "mcq"):
+        # measured: qwen3:0.6b is ~50% on MMLU, near chance for 4 options -> start at M
+        p.tier = max(p.tier, "M", key=TIER_LADDER.index)
+    if est.risk:
+        p.verify, p.confidence_threshold, p.budget_usd = True, 0.85, 0.02
+        p.max_tier = "XXL" if allow_cloud else "L"
+        p.notes.append("high-risk -> verifier + higher confidence bar")
+    if p.retrieve:
+        p.notes.append("knowledge lookup -> retrieval")
+    return p
+
+
+def fixed_plan(tier: str, think: bool = False, retrieve: bool = False, verify: bool = False) -> Plan:
+    """Baselines: one fixed pipeline for every query, no escalation."""
+    name = f"fixed:{tier}" + ("+think" if think else "") + ("+rag" if retrieve else "") + ("+verify" if verify else "")
+    return Plan(tier=tier, think=think, retrieve=retrieve, verify=verify, max_tier=tier,
+                budget_s=1e9, budget_usd=1e9, confidence_threshold=0.0, label=name)

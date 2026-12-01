@@ -1,0 +1,82 @@
+# NeuroRoute configuration
+# Prices are USD per 1M tokens.
+#  - Local (ollama) tiers: SHADOW prices = what a comparable hosted model would cost.
+#    The values below are ASSUMPTIONS — replace them with real listings for the same
+#    model sizes (e.g. OpenRouter / Together pages) before quoting numbers in the report.
+#  - DeepSeek tiers: REAL prices from api-docs.deepseek.com/quick_start/pricing (Nov 2026),
+#    peak rates; off-peak (50%) is applied automatically in pricing.py.
+
+providers:
+  ollama:
+    base_url: http://localhost:11434
+    rpm: 10000            # local: effectively unlimited
+    daily: 10000000
+    timeout_s: 600
+  deepseek:
+    base_url: https://api.deepseek.com
+    api_key_env: DEEPSEEK_API_KEY
+    rpm: 60               # self-imposed (account concurrency limit is far higher)
+    daily: 3000           # hard cap on real API calls per day
+    max_spend_usd: 5.0    # hard cap on real spend; calls are refused past this
+    timeout_s: 300
+
+tiers:
+  S:
+    provider: ollama
+    model: "qwen3:0.6b"
+    num_gpu: 0            # measured: 0.6B is 3.4x faster on CPU than on Arc iGPU
+    supports_think: true
+    price_in: 0.02
+    price_out: 0.05
+  M:
+    provider: ollama
+    model: "qwen3:4b-instruct"   # non-thinking variant
+    think_model: "qwen3:4b"      # qwen3:4b (2507) is thinking-only and ignores think=false
+    num_gpu: 99           # iGPU: ~3x faster prompt processing
+    supports_think: true
+    price_in: 0.05
+    price_out: 0.15
+  L:
+    provider: ollama
+    model: "qwen3:8b"
+    num_gpu: 99
+    supports_think: true
+    price_in: 0.10
+    price_out: 0.30
+  V:                      # verifier — different model family from the Qwen tiers
+    provider: ollama
+    model: "llama3.2:3b"
+    num_gpu: 99
+    supports_think: false
+    price_in: 0.03
+    price_out: 0.06
+  XL:
+    provider: deepseek
+    model: deepseek-flash
+    supports_think: true
+    price_in: 0.30
+    price_in_cached: 0.006
+    price_out: 1.20
+  XXL:
+    provider: deepseek
+    model: deepseek-v4-pro
+    supports_think: true
+    price_in: 1.32
+    price_in_cached: 0.044
+    price_out: 3.96
+
+embedding:
+  model: nomic-embed-text
+
+retrieval:
+  # use retrieved passages only if the best cosine score clears this bar.
+  # measured (nomic-embed-text): rag questions median 0.77 / p10 0.70; non-rag median 0.59-0.65
+  probe_threshold: 0.69
+
+limits:
+  think_max_tokens: 1024   # cap reasoning length on local models (CPU/iGPU is slow)
+  answer_max_tokens: 512
+
+paths:
+  cache_db: data/cache.sqlite
+  calls_log: data/calls.jsonl
