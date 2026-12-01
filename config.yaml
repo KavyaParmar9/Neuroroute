@@ -73,6 +73,11 @@ retrieval:
   # measured (nomic-embed-text): rag questions median 0.77 / p10 0.70; non-rag median 0.59-0.65
   probe_threshold: 0.69
 
+# deterministic decoding so benchmark runs are reproducible (part of the cache key)
+sampling:
+  temperature: 0
+  seed: 42
+
 limits:
   think_max_tokens: 1024   # cap reasoning length on local models (CPU/iGPU is slow)
   answer_max_tokens: 512

@@ -47,7 +47,8 @@ class LLM:
         lim = self.cfg["limits"]
         # max_tokens = answer budget; reasoning budget is added on top when thinking
         max_tokens = (max_tokens or lim["answer_max_tokens"]) + (lim["think_max_tokens"] if think else 0)
-        key = Store.key({"model": t["model"], "messages": messages, "think": think, "max_tokens": max_tokens})
+        key = Store.key({"model": t["model"], "messages": messages, "think": think, "max_tokens": max_tokens,
+                         "sampling": self.cfg.get("sampling", {})})
 
         if use_cache and (hit := self.store.get(key)):
             res = CallResult(**hit)
@@ -79,7 +80,7 @@ class LLM:
     def _ollama(self, tier, t, messages, think, max_tokens) -> CallResult:
         base = self.cfg["providers"]["ollama"]["base_url"]
         body = {"model": t["model"], "messages": messages, "stream": False,
-                "options": {"num_predict": max_tokens, "num_gpu": t.get("num_gpu", 99)}}
+                "options": {"num_predict": max_tokens, "num_gpu": t.get("num_gpu", 99), **self.cfg.get("sampling", {})}}
         if t.get("supports_think"):
             body["think"] = think
         t0 = time.perf_counter()
@@ -102,7 +103,8 @@ class LLM:
         if not key:
             raise BudgetExceeded(f"{p['api_key_env']} not set (put it in .env)")
         body = {"model": t["model"], "messages": messages, "stream": False, "max_tokens": max_tokens,
-                "thinking": {"type": "enabled" if think else "disabled"}}
+                "thinking": {"type": "enabled" if think else "disabled"},
+                "temperature": self.cfg.get("sampling", {}).get("temperature", 0)}
         t0 = time.perf_counter()
         for attempt in range(5):
             r = self.http.post(f"{p['base_url']}/chat/completions", json=body, timeout=p.get("timeout_s", 300),
