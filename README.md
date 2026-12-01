@@ -99,17 +99,19 @@ iGPU, thermally throttled. Cost uses placeholder shadow prices.
 | fixed:M (4B) | 69.1% | 8.30 s | 2.04 s | $0.0172 |
 | fixed:L (8B) | 74.5% | 5.84 s | 2.15 s | $0.0192 |
 | fixed:L+rag (8B + retrieval always) | 80.0% | 8.78 s | 5.35 s | $0.0736 |
+| fixed:L+think (8B + reasoning always) | 74.5% | 64.44 s | 50.71 s | $0.1638 |
 | **NeuroRoute** | **89.1%** | **7.69 s** | **2.91 s** | **$0.0206** |
 
-| Task type | fixed:L | fixed:L+rag | NeuroRoute |
-|---|---|---|---|
-| arithmetic | 100% | 80% | 100% (calculator, 0 s) |
-| math (GSM8K) | 90% | 90% | 100% |
-| multiple choice (MMLU) | 60% | 60% | 70% |
-| reading (SQuAD) | 10% | 90% | 70% |
-| high-risk | 100% | 62.5% | 100% |
+| Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute |
+|---|---|---|---|---|
+| arithmetic | 100% | 80% | 90% (96 s) | 100% (calculator, 0 s) |
+| math (GSM8K) | 90% | 90% | 100% (83 s) | 100% |
+| multiple choice (MMLU) | 60% | 60% | 60% | 70% |
+| reading (SQuAD) | 10% | 90% | 10% | 70% |
+| high-risk | 100% | 62.5% | 100% | 100% |
 
-Retrieving on every query helps reading questions but distracts the model elsewhere (high-risk 62.5%,
+Reasoning on every query costs 8.4x NeuroRoute's mean latency for lower accuracy (74.5% vs 89.1%): it spends
+~96 s on arithmetic the calculator answers instantly. Retrieving on every query helps reading questions but distracts the model elsewhere (high-risk 62.5%,
 arithmetic 80%). NeuroRoute's retrieval probe searches only when the best passage scores high enough.
 One hard GSM8K item escalated to 8B with reasoning (174 s) and accounts for 41% of NeuroRoute's total
 latency; without it the mean is 4.6 s. These numbers come from the set used during development. Final
