@@ -100,7 +100,7 @@ iGPU, thermally throttled. Cost uses placeholder shadow prices.
 | fixed:L (8B) | 74.5% | 5.84 s | 2.15 s | $0.0192 |
 | fixed:L+rag (8B + retrieval always) | 80.0% | 8.78 s | 5.35 s | $0.0736 |
 | fixed:L+think (8B + reasoning always) | 74.5% | 64.44 s | 50.71 s | $0.1638 |
-| **NeuroRoute** | **90.9%** | **7.84 s** | **3.52 s** | **$0.0272** |
+| **NeuroRoute** | **90.9%** | **6.99 s** | **3.80 s** | **$0.0250** |
 
 | Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute |
 |---|---|---|---|---|
@@ -110,12 +110,13 @@ iGPU, thermally throttled. Cost uses placeholder shadow prices.
 | reading (SQuAD) | 10% | 90% | 10% | 80% |
 | high-risk | 100% | 62.5% | 100% | 100% |
 
-Reasoning on every query costs 8.2x NeuroRoute's mean latency for lower accuracy (74.5% vs 90.9%): it spends
+Reasoning on every query costs 9.2x NeuroRoute's mean latency for lower accuracy (74.5% vs 90.9%): it spends
 ~96 s on arithmetic the calculator answers instantly. Retrieving on every query helps reading questions but distracts the model elsewhere (high-risk 62.5%,
 arithmetic 80%). NeuroRoute's retrieval probe searches only when the best passage scores high enough, and passages are read
 by the 8B model.
-One hard GSM8K item escalated to 8B with reasoning (174 s) and accounts for 41% of NeuroRoute's total
-latency; without it the mean is 4.6 s. These numbers come from the set used during development. Final
+Reasoning is its own escalation step (4B → 8B → 8B + reasoning → cloud), and two models agreeing on an
+answer counts as confidence. The hardest GSM8K item now resolves on 8B without reasoning (103 s, was 174 s).
+These numbers come from the set used during development. Final
 numbers will come from a held-out set.
 
 ## Project structure

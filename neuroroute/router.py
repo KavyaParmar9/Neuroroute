@@ -1,6 +1,7 @@
 """NeuroRoute: estimate -> plan -> execute -> confidence check -> escalate / stop."""
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import asdict, dataclass, field
 
@@ -22,6 +23,28 @@ DEFAULT_SYSTEM = "Answer accurately and concisely."
 
 # Answer-token budget per task type. Measured: qwen3:4b-instruct averaged 180 tokens/answer and 10% of
 # answers hit the old flat 512 cap, triggering costly escalations; short-answer tasks need far fewer.
+AGREEMENT_CONFIDENCE = 0.9
+
+
+def answer_key(task_type: str, text: str) -> str | None:
+    """Normalized final answer used to detect agreement between models."""
+    if task_type in ("math", "arithmetic"):
+        m = re.search(r"answer\s*[:=]\s*\$?\s*(-?[\d,]*\.?\d+)", text, re.IGNORECASE)
+        nums = [m.group(1)] if m else re.findall(r"-?[\d,]*\.?\d+", text)
+        if not nums:
+            return None
+        try:
+            v = float(nums[-1].replace(",", ""))
+        except ValueError:
+            return None
+        return str(int(v)) if v.is_integer() else str(round(v, 6))
+    if task_type == "mcq":
+        m = re.search(r"\b([A-D])\b", text.strip())
+        return m.group(1) if m else None
+    t = " ".join(text.lower().split())
+    return t if 0 < len(t) <= 80 else None      # only short answers are comparable
+
+
 ANSWER_TOKENS = {"mcq": 32, "rag": 64, "chat": 64, "general": 256, "code": 512, "math": 768}
 
 
@@ -115,9 +138,11 @@ class NeuroRoute:
         messages = [{"role": "system", "content": SYSTEM.get(est.task_type, DEFAULT_SYSTEM)},
                     {"role": "user", "content": user}]
 
-        # 3) generate -> check -> escalate
-        ladder, think = plan.ladder(), plan.think
-        for i, tier in enumerate(ladder):
+        # 3) generate -> check -> escalate. Reasoning is its own escalation step (L -> L+think), because
+        #    on this hardware 8B+think costs ~10x 8B without it and is rarely needed.
+        steps = self._escalation_steps(plan, est)
+        seen: dict[str, str] = {}               # normalized answer -> tier that produced it
+        for i, (tier, think) in enumerate(steps):
             try:
                 res = self.llm.call(tier, messages, think=think, tag=tag,
                                     max_tokens=ANSWER_TOKENS.get(est.task_type, 256))
@@ -125,25 +150,50 @@ class NeuroRoute:
                 tr.stop_reason = f"budget: {e}"
                 break
             conf = heuristic_confidence(est.task_type, res.text, res.truncated, tier)
-            tr.steps.append(self._step("generate", res, conf))
+            key = None if res.truncated else answer_key(est.task_type, res.text)
+            agreed = key is not None and key in seen
+            if agreed:                          # two different models reached the same answer
+                conf = max(conf, AGREEMENT_CONFIDENCE)
+            step = self._step("generate", res, conf)
+            if think:
+                step.detail += " +think"
+            if agreed:
+                step.detail += f" (agrees with {seen[key]})"
+            tr.steps.append(step)
             tr.answer, tr.final_tier = res.text, tier
+            if key is not None:
+                seen.setdefault(key, tier)
 
             if plan.verify:
                 conf = self._verify(query, res.text, conf, tr, tag)
             tr.confidence = conf
 
             if conf >= plan.confidence_threshold:
-                tr.stop_reason = "confident"
+                tr.stop_reason = "agreement" if agreed else "confident"
                 break
-            if i == len(ladder) - 1:
+            if i == len(steps) - 1:
                 tr.stop_reason = "reached max tier"
                 break
             if tr.latency_s >= plan.budget_s or tr.cost_usd >= plan.budget_usd:
                 tr.stop_reason = "budget exhausted"
                 break
-            # escalate: next tier; switch reasoning on for math/high-risk once we leave the small tiers
-            think = think or (est.task_type == "math" or est.risk) and TIER_LADDER.index(ladder[i + 1]) >= 2
         return tr
+
+    @staticmethod
+    def _escalation_steps(plan: Plan, est) -> list[tuple[str, bool]]:
+        """(tier, think) sequence. Math/high-risk add a reasoning step on L, and reason on cloud tiers."""
+        wants_reasoning = est.task_type == "math" or est.risk
+        steps: list[tuple[str, bool]] = []
+        for j, tier in enumerate(plan.ladder()):
+            if j == 0:
+                steps.append((tier, plan.think))
+                if tier == "L" and wants_reasoning and not plan.think:
+                    steps.append(("L", True))
+            elif tier == "L" and wants_reasoning:
+                steps += [("L", False), ("L", True)]
+            else:
+                steps.append((tier, wants_reasoning and TIER_LADDER.index(tier) >= TIER_LADDER.index("XL")))
+        return steps
 
     def _verify(self, query: str, answer: str, conf: float, tr: Trace, tag: str) -> float:
         prompt = VERIFY_PROMPT.format(question=query, answer=answer)

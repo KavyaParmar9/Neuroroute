@@ -152,3 +152,41 @@ def test_router_retrieval_probe():
     tr = nr.answer("Tell me a fun fact about owls")
     assert not tr.plan["retrieve"]
     assert any(s.kind == "retrieve" and "skipped" in s.detail for s in tr.steps)
+
+
+def test_escalation_steps_reasoning_is_separate():
+    from neuroroute.complexity import Estimate
+    from neuroroute.planner import Plan
+    math = Estimate("math", 0.5, False, False, "M")
+    steps = NeuroRoute._escalation_steps(Plan(tier="M", max_tier="XL"), math)
+    assert steps == [("M", False), ("L", False), ("L", True), ("XL", True)]
+    chat = Estimate("general", 0.1, False, False, "S")
+    assert NeuroRoute._escalation_steps(Plan(tier="S", max_tier="L"), chat) == [("S", False), ("M", False),
+                                                                                 ("L", False)]
+
+
+def test_answer_key():
+    from neuroroute.router import answer_key
+    assert answer_key("math", "so 1,200 total. Answer: 1200") == "1200"
+    assert answer_key("math", "Answer: 16.0") == "16"
+    assert answer_key("mcq", "B) because") == "B"
+    assert answer_key("rag", "Denver  Broncos") == "denver broncos"
+
+
+class AgreeLLM(FakeLLM):
+    """M is truncated (no usable answer); L says 42 but below the bar; L+think also says 42 -> agreement."""
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag=""):
+        self.calls.append((tier, think))
+        return CallResult(tier=tier, model=f"fake-{tier}", text="Answer: 42", truncated=(tier == "M"),
+                          tokens_in=10, tokens_out=5, latency_s=0.1)
+
+
+def test_router_agreement_stops_escalation():
+    llm = AgreeLLM()
+    nr = NeuroRoute(llm=llm, learned=False, allow_cloud=True)
+    plan = plan_for(nr.estimator.estimate("x"), allow_cloud=True)
+    plan.tier, plan.max_tier, plan.confidence_threshold = "M", "XL", 0.85
+    tr = nr.answer("Ravi buys 7 pens at 12 rupees each and pays 100. What change?", plan=plan, task_type="math")
+    assert llm.calls == [("M", False), ("L", False), ("L", True)]
+    assert tr.stop_reason == "agreement" and "agrees with L" in tr.steps[-1].detail
