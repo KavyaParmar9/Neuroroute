@@ -23,9 +23,8 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 
 ## Features
 
-- **Complexity estimator**: interpretable features → task type, difficulty, risk, retrieval need. A learned
-  version that predicts the cheapest tier likely to answer correctly is planned; until it is trained, the
-  heuristic estimator is used.
+- **Complexity estimator**: interpretable features → task type, difficulty, risk, retrieval need, plus a
+  learned risk classifier on query embeddings that catches risky questions the keyword list misses.
 - **Dynamic plan per query**: tool use, retrieval, model tier, reasoning on/off, verification, budgets.
 - **Confidence estimation**: format checks, truncation, hedging, tier prior, cross-family verifier.
 - **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping.
@@ -93,6 +92,10 @@ make heldout-think    # reasoning-always baseline (~3 h)
 python -m bench.run --split heldout --summary
 ```
 
+**Learned estimator.** `make train-runs` runs fixed:S/M/L on a separate training split
+(`data/train.jsonl`, 200 GSM8K-train + 200 MMLU-validation questions) and trains `data/estimator.pkl`.
+Then compare on held-out: `python -m bench.run --split heldout --system router:learned --no-cloud`.
+
 System names: `router`, or `fixed:<TIER>[+think][+rag][+verify]`. Runs resume where they stopped, and model
 responses are cached in `data/cache.sqlite`, so re-runs cost no time or API budget. Compare systems on the
 same `--per-type`.
@@ -111,29 +114,43 @@ Arc iGPU, thermally throttled. Costs use placeholder shadow prices.
 | fixed:L (8B) | 73.5% | 6.02 s | 2.42 s | $0.0203 |
 | fixed:L+rag (8B + retrieval always) | 83.2% | 8.90 s | 5.68 s | $0.0778 |
 | fixed:L+think (8B + reasoning always) | 65.4% | 74.20 s | 60.39 s | $0.1862 |
-| **NeuroRoute** | **84.3%** | **9.87 s** | **3.09 s** | **$0.0375** |
+| NeuroRoute (heuristic estimator) | 84.3% | 9.87 s | 3.09 s | $0.0375 |
+| **NeuroRoute (learned risk classifier)** | **85.4%** | **11.63 s** | **3.68 s** | **$0.0424** |
 
-| Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute |
-|---|---|---|---|---|
-| arithmetic | 100% | 92.5% | 87.5% | 100% (calculator, 0 s) |
-| math (GSM8K) | 92.5% | 90% | 82.5% | 92.5% |
-| multiple choice (MMLU) | 70% | 67.5% | 60% | 67.5% |
-| reading (SQuAD) | 17.5% | 90% | 15% | 82.5% |
-| high-risk | 94.4% | 61.1% | 88.9% | 72.2% |
-| small talk | 100% | 100% | 100% | 85.7% |
+| Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute (heuristic) | NeuroRoute (learned risk) |
+|---|---|---|---|---|---|
+| arithmetic | 100% | 92.5% | 87.5% | 100% (calculator, 0 s) | 100% |
+| math (GSM8K) | 92.5% | 90% | 82.5% | 92.5% | 92.5% |
+| multiple choice (MMLU) | 70% | 67.5% | 60% | 67.5% | 67.5% |
+| reading (SQuAD) | 17.5% | 90% | 15% | 82.5% | 82.5% |
+| high-risk | 94.4% | 61.1% | 88.9% | 72.2% | 83.3% |
+| small talk | 100% | 100% | 100% | 85.7% | 85.7% |
 
 What this shows:
 
-- NeuroRoute has the highest accuracy, at half the cost of retrieving on every query and 7.5x less mean
+- NeuroRoute has the highest accuracy (numbers here are for the heuristic version), at half the cost of retrieving on every query and 7.5x less mean
   latency than reasoning on every query.
 - Reasoning on every query is the worst local system (65.4%). With a 1,024-token reasoning cap, 20 of 188
   answers came back empty because the model was still reasoning when the cap hit.
 - Retrieving on every query helps reading questions but hurts high-risk ones (61.1%). NeuroRoute's
   retrieval probe gets most of the reading gain (82.5%) without that loss.
-- **Weakness: high-risk detection.** The risk keywords were tuned on the dev set and catch only 6 of the 18
-  held-out high-risk questions. Most of the rest (11 of 12) go to the 0.6B model, which gets 4 of them wrong
-  (CPR depth, burns, age of majority, PAN length). The fifth error is an ibuprofen dose the 8B model got
-  wrong. A learned risk classifier is the planned fix.
+- **High-risk detection was the main weakness.** The risk keywords were tuned on the dev set and catch only
+  6 of the 18 held-out high-risk questions. Most of the rest (11 of 12) go to the 0.6B model, which gets 4
+  of them wrong (CPR depth, burns, age of majority, PAN length). The fifth error is an ibuprofen dose the 8B
+  model got wrong.
+- **Learned risk classifier.** Logistic regression on `nomic-embed-text` embeddings, trained on 2,616
+  questions labelled by MMLU subject (medicine / law / accounting = risky; MMLU validation and dev splits,
+  GSM8K and SQuAD train), so no benchmark question is used. Its threshold (0.5) was fixed before evaluation.
+  It raises held-out risk detection from 6/18 to 12/18 and high-risk accuracy from 72.2% to 83.3% (CPR depth
+  and burns now go to the 8B model with a verifier). The cost: it also flags 42% of MMLU questions (many are
+  genuinely medicine or law), which doubles MMLU latency (6.8 s → 13.8 s) for the same accuracy.
+  Still missed: India-specific legal and finance facts (age of majority, PAN length).
+- **Negative result: learned start tier.** A classifier predicting the cheapest tier that answers correctly
+  (labels from fixed:S/M/L runs on 420 GSM8K-train, MMLU-validation and dev questions) did not beat always
+  guessing the most common tier: 35% vs 41% cross-validated, with surface features or with embeddings.
+  Even "is 0.6B enough?" scored AUC 0.48 on an early 120-question check. Whether a small model gets a
+  question right is not predictable from the question text here, so the router keeps the heuristic start
+  tier and relies on escalation. The training script only saves a tier model that beats that baseline.
 - The one small-talk miss is a grading artefact: the router answered "Português." and the grader expects
   "portuguese".
 

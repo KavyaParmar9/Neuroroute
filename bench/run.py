@@ -8,6 +8,7 @@ Examples:
   python -m bench.run --summary                                   # table over all saved runs
   python -m bench.run --split heldout --system router             # held-out set (items 11+ of each type)
   python -m bench.run --split heldout --summary
+  python -m bench.run --split heldout --system router:learned     # router with the trained estimator
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import time
 
 import pandas as pd
 
-from bench.datasets import DEV_PER_TYPE, load
+from bench.datasets import DEV_PER_TYPE, TRAIN, load
 from bench.grade import is_correct
 from neuroroute.infra import ROOT
 from neuroroute.planner import fixed_plan
@@ -28,7 +29,7 @@ TASK_TYPE = {"arithmetic": "arithmetic", "chat": "chat", "math": "math", "mcq": 
 
 
 def parse_system(s: str):
-    if s == "router":
+    if s in ("router", "router:learned"):
         return None
     tier, *mods = s.removeprefix("fixed:").split("+")
     return fixed_plan(tier, think="think" in mods, retrieve="rag" in mods, verify="verify" in mods)
@@ -40,9 +41,11 @@ def runs_dir(split: str):
 
 def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud: bool,
         split: str = "dev") -> pd.DataFrame:
-    nr = NeuroRoute(allow_cloud=allow_cloud)
+    nr = NeuroRoute(allow_cloud=allow_cloud, learned=system == "router:learned")
     if split == "dev":
         items = load(types, per_type or DEV_PER_TYPE)
+    elif split == "train":
+        items = load(types, per_type, path=TRAIN)
     else:
         items = load(types, per_type, offset=DEV_PER_TYPE)
     out_dir = runs_dir(split)
@@ -87,13 +90,14 @@ def summary(split: str = "dev") -> pd.DataFrame:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--system", default="router", help="router | fixed:S | fixed:M | fixed:L+think | fixed:L+rag | fixed:XL ...")
+    ap.add_argument("--system", default="router", help="router | router:learned | fixed:S | fixed:M | fixed:L+think | fixed:L+rag | fixed:XL ...")
     ap.add_argument("--per-type", type=int, default=None, help="limit items per task type")
     ap.add_argument("--types", nargs="*", default=None)
     ap.add_argument("--no-cloud", action="store_true", help="router may not escalate to DeepSeek")
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--split", default="dev", choices=["dev", "heldout"],
-                    help="dev = items 1-10 per type (used while tuning); heldout = items 11+ (never tuned on)")
+    ap.add_argument("--split", default="dev", choices=["dev", "heldout", "train"],
+                    help="dev = items 1-10 per type (used while tuning); heldout = items 11+ (never tuned on); "
+                         "train = estimator training items (data/train.jsonl)")
     a = ap.parse_args()
     pd.set_option("display.width", 160)
     print((summary(a.split) if a.summary else run(a.system, a.per_type, a.types, not a.no_cloud, a.split)).to_string())

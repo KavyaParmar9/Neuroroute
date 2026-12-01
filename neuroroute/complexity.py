@@ -1,7 +1,8 @@
 """Complexity estimator: query -> features -> (task type, difficulty, risk, needs_retrieval).
 
-v0 is a transparent heuristic. Day 3 plan: train `LearnedEstimator` on benchmark runs,
-labelling each query with the *cheapest tier that answered it correctly*.
+v0 is a transparent heuristic. `LearnedEstimator` refines it with models trained by
+scripts/train_estimator.py: an embedding risk classifier and a tier classifier labelled with
+the *cheapest tier that answered correctly*.
 """
 from __future__ import annotations
 
@@ -85,19 +86,30 @@ class HeuristicEstimator:
         return Estimate(t, round(d, 3), risk, t == "rag", start, f)
 
 
+EMBED_PREFIX = "classification: "   # nomic-embed-text task prefix
+
+
 class LearnedEstimator(HeuristicEstimator):
-    """Classifier predicting the cheapest sufficient tier; falls back to heuristics."""
+    """Heuristic estimate, refined by trained models (scripts/train_estimator.py) on the query embedding:
+    a risk classifier (adds risk the keyword list misses) and a tier classifier predicting the cheapest
+    sufficient tier. Falls back to heuristics when a model is missing."""
 
     PATH = ROOT / "data" / "estimator.pkl"
 
-    def __init__(self):
-        self.model = pickle.loads(self.PATH.read_bytes()) if self.PATH.exists() else None
+    def __init__(self, embed=None):
+        self.models = pickle.loads(self.PATH.read_bytes()) if self.PATH.exists() else {}
+        self.embed = embed   # texts -> vectors
 
     def estimate(self, q: str, has_context: bool = False) -> Estimate:
         est = super().estimate(q, has_context)
-        if self.model is not None and est.task_type not in ("arithmetic", "chat"):
-            x = [list(est.features.values())]
-            est.start_tier = str(self.model.predict(x)[0])
-            if est.risk and TIER_LADDER.index(est.start_tier) < TIER_LADDER.index("L"):
-                est.start_tier = "L"
+        tier, risk = self.models.get("tier"), self.models.get("risk")
+        if est.task_type in ("arithmetic", "chat") or not self.embed or (tier is None and risk is None):
+            return est
+        x = self.embed([EMBED_PREFIX + q])
+        if tier is not None:
+            est.start_tier = str(tier.predict(x)[0])
+        if risk is not None and not est.risk:
+            est.risk = bool(risk.predict_proba(x)[0, 1] >= self.models["risk_threshold"])
+        if est.risk and TIER_LADDER.index(est.start_tier) < TIER_LADDER.index("L"):
+            est.start_tier = "L"
         return est

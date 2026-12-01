@@ -24,7 +24,7 @@ flowchart LR
 
 | Module | Responsibility |
 |---|---|
-| `neuroroute/complexity.py` | Feature extraction (length, number density, math/lookup/risk/code cues, MCQ format). `HeuristicEstimator` (v0) and `LearnedEstimator` (classifier trained on *cheapest tier that answered correctly*). |
+| `neuroroute/complexity.py` | Feature extraction (length, number density, math/lookup/risk/code cues, MCQ format). `HeuristicEstimator` (v0) and `LearnedEstimator`: an embedding risk classifier on top of the heuristics (trained by `scripts/train_estimator.py`). A tier classifier is trained too but saved only if it beats the majority class; it currently does not. |
 | `neuroroute/planner.py` | Converts an estimate into a `Plan`: tool, retrieval, starting tier, reasoning on/off, verification, escalation ceiling, latency/cost budget, confidence threshold. `fixed_plan()` builds the baselines. |
 | `neuroroute/router.py` | Executes the plan and records a `Trace` (every step's tier, latency, cost, confidence) plus the stop reason. |
 | `neuroroute/confidence.py` | Cheap signals (answer format, truncation, hedging, tier prior) + verifier verdict → P(correct). |

@@ -86,7 +86,7 @@ class Trace:
 class NeuroRoute:
     def __init__(self, llm: LLM | None = None, learned: bool = True, allow_cloud: bool = True):
         self.llm = llm or LLM()
-        self.estimator = LearnedEstimator() if learned else HeuristicEstimator()
+        self.estimator = LearnedEstimator(embed=self.llm.embed) if learned else HeuristicEstimator()
         self.retriever = Retriever(self.llm)
         self.allow_cloud = allow_cloud
         rcfg = getattr(self.llm, "cfg", {}).get("retrieval", {})

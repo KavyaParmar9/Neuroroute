@@ -11,6 +11,7 @@ from neuroroute.infra import ROOT
 
 OUT = ROOT / "data" / "bench.jsonl"
 CORPUS = ROOT / "data" / "corpus.json"
+TRAIN = ROOT / "data" / "train.jsonl"   # estimator training items; drawn from splits the benchmark never uses
 
 CHAT = [("Hi! How are you today?", None), ("Thanks for your help!", None), ("Good morning!", None),
         ("What is the capital of France?", ["paris"]), ("What color is the sky on a clear day?", ["blue"]),
@@ -118,12 +119,31 @@ def build(n_per_type: int = 50, seed: int = 0) -> list[dict]:
     return items
 
 
+def build_train(n_per_type: int = 50, seed: int = 0) -> list[dict]:
+    """GSM8K *train* and MMLU *validation* items, disjoint from the benchmark (GSM8K/MMLU test)."""
+    from datasets import load_dataset
+
+    items: list[dict] = []
+    gsm = load_dataset("openai/gsm8k", "main", split="train").shuffle(seed=seed).select(range(n_per_type))
+    for i, r in enumerate(gsm):
+        items.append({"id": f"train-gsm-{i}", "type": "math", "question": r["question"],
+                      "gold": [r["answer"].split("####")[-1].strip().replace(",", "")]})
+    mmlu = load_dataset("cais/mmlu", "all", split="validation").shuffle(seed=seed).select(range(n_per_type))
+    for i, r in enumerate(mmlu):
+        opts = "\n".join(f"{LETTERS[j]}) {c}" for j, c in enumerate(r["choices"]))
+        items.append({"id": f"train-mmlu-{i}", "type": "mcq", "subject": r["subject"],
+                      "question": f"{r['question']}\n{opts}", "gold": [LETTERS[r["answer"]]]})
+    TRAIN.write_text("\n".join(json.dumps(x) for x in items) + "\n")
+    return items
+
+
 DEV_PER_TYPE = 10   # items 1-10 of each type were used during development; the rest are held out
 
 
-def load(types: list[str] | None = None, limit_per_type: int | None = None, offset: int = 0) -> list[dict]:
+def load(types: list[str] | None = None, limit_per_type: int | None = None, offset: int = 0,
+         path=None) -> list[dict]:
     """Items offset+1 .. offset+limit of each type (dev set: offset=0, limit=10; held-out: offset=10)."""
-    items = [json.loads(line) for line in OUT.read_text().splitlines() if line.strip()]
+    items = [json.loads(line) for line in (path or OUT).read_text().splitlines() if line.strip()]
     if types:
         items = [x for x in items if x["type"] in types]
     counts: dict[str, int] = {}
@@ -141,7 +161,11 @@ if __name__ == "__main__":
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=50, help="items per dataset-backed type")
+    ap.add_argument("--train", action="store_true", help="build the estimator training split instead")
     args = ap.parse_args()
+    if args.train:
+        print(f"wrote {len(build_train(args.n))} items to {TRAIN}")
+        raise SystemExit
     items = build(args.n)
     from collections import Counter
     print(f"wrote {len(items)} items to {OUT}: {dict(Counter(x['type'] for x in items))}")
