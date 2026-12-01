@@ -90,20 +90,30 @@ same `--per-type`.
 ## Results
 
 **Preliminary (Dec 1):** 55 graded queries (10 per type: arithmetic, GSM8K, MMLU, SQuAD, plus small talk
-and high-risk), local models only, no cloud escalation. Laptop with Intel Arc iGPU, thermally throttled.
-Cost uses placeholder shadow prices.
+and high-risk), deterministic decoding (temperature 0, seed 42), local models only. Laptop with Intel Arc
+iGPU, thermally throttled. Cost uses placeholder shadow prices.
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
-| fixed:S (0.6B) | 40.0% | 1.05 s | 0.76 s | $0.0035 |
-| fixed:L (8B) | 72.7% | 5.74 s | 2.33 s | $0.0191 |
-| fixed:M (4B) | 74.5% | 8.69 s | 2.69 s | $0.0182 |
-| fixed:L+rag (8B + retrieval always) | 81.8% | 10.25 s | 7.70 s | $0.0726 |
-| **NeuroRoute** | **89.1%** | **8.33 s** | **3.34 s** | **$0.0216** |
+| fixed:S (0.6B) | 38.2% | 0.96 s | 0.62 s | $0.0035 |
+| fixed:M (4B) | 69.1% | 8.30 s | 2.04 s | $0.0172 |
+| fixed:L (8B) | 74.5% | 5.84 s | 2.15 s | $0.0192 |
+| fixed:L+rag (8B + retrieval always) | 80.0% | 8.78 s | 5.35 s | $0.0736 |
+| **NeuroRoute** | **89.1%** | **7.69 s** | **2.91 s** | **$0.0206** |
 
-Retrieving on every query helps reading-comprehension questions (100%) but distracts the model elsewhere
-(high-risk 62.5%, arithmetic 80%). NeuroRoute's retrieval probe searches only when the best passage scores
-high enough, so it keeps the gains without the damage. Larger benchmark runs and cloud escalation are next.
+| Task type | fixed:L | fixed:L+rag | NeuroRoute |
+|---|---|---|---|
+| arithmetic | 100% | 80% | 100% (calculator, 0 s) |
+| math (GSM8K) | 90% | 90% | 100% |
+| multiple choice (MMLU) | 60% | 60% | 70% |
+| reading (SQuAD) | 10% | 90% | 70% |
+| high-risk | 100% | 62.5% | 100% |
+
+Retrieving on every query helps reading questions but distracts the model elsewhere (high-risk 62.5%,
+arithmetic 80%). NeuroRoute's retrieval probe searches only when the best passage scores high enough.
+One hard GSM8K item escalated to 8B with reasoning (174 s) and accounts for 41% of NeuroRoute's total
+latency; without it the mean is 4.6 s. These numbers come from the set used during development. Final
+numbers will come from a held-out set.
 
 ## Project structure
 
