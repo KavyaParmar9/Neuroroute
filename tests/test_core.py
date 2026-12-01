@@ -147,6 +147,7 @@ def test_router_retrieval_probe():
     nr.retriever.search = lambda q, k=3: [(0.80, "Super Bowl 50 was won by the Denver Broncos.")]
     tr = nr.answer("Who won Super Bowl 50?")
     assert tr.plan["retrieve"] and tr.task_type == "rag"
+    assert tr.plan["tier"] == "L"   # passages are read by a capable model, not the 0.6B
     nr.retriever.search = lambda q, k=3: [(0.50, "unrelated passage")]
     tr = nr.answer("Tell me a fun fact about owls")
     assert not tr.plan["retrieve"]

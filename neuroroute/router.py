@@ -66,8 +66,9 @@ class NeuroRoute:
         self.estimator = LearnedEstimator() if learned else HeuristicEstimator()
         self.retriever = Retriever(self.llm)
         self.allow_cloud = allow_cloud
-        self.probe_threshold = self.llm.cfg.get("retrieval", {}).get("probe_threshold", 0.69) \
-            if hasattr(self.llm, "cfg") else 0.69
+        rcfg = getattr(self.llm, "cfg", {}).get("retrieval", {})
+        self.probe_threshold = rcfg.get("probe_threshold", 0.69)
+        self.rag_min_tier = rcfg.get("min_tier", "L")
 
     def answer(self, query: str, context: str | None = None, plan: Plan | None = None,
                task_type: str | None = None, tag: str = "") -> Trace:
@@ -101,6 +102,11 @@ class NeuroRoute:
                 tr.plan["retrieve"] = True
                 if est.task_type == "general":
                     est.task_type = tr.task_type = "rag"
+                # reading a passage needs a capable reader: 0.6B misread retrieved passages (70% vs 90% on 8B)
+                if plan.label == "router" and TIER_LADDER.index(plan.tier) < TIER_LADDER.index(self.rag_min_tier):
+                    plan.tier = tr.plan["tier"] = self.rag_min_tier
+                    if TIER_LADDER.index(plan.max_tier) < TIER_LADDER.index(plan.tier):
+                        plan.max_tier = tr.plan["max_tier"] = plan.tier
             tr.steps.append(Step("retrieve", latency_s=time.perf_counter() - t0,
                                  detail=(f"top score {top:.2f} -> {'used' if use else 'skipped'}"
                                          if hits else "empty index")))
