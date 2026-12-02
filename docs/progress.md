@@ -130,7 +130,7 @@ unchanged by the new code; 34 tests pass.
 - Spoken questions with the cloud on (held-out, 95): 89.5% at 2.6 s mean vs 84.2% at 19.4 s local only
   (math 87.5%, high-risk 100%). Images unchanged (local vision model, 95%).
 
-**Website (branch `site`, not yet deployed)**
+**Website (branch `site`): live at <https://neuroroute-opal.vercel.app/> (static; the API is not deployed)**
 - `web/`: React + Vite site: headline numbers, live demo with the routing trace (falls back to recorded real
   traces when the API is asleep), interactive accuracy-vs-latency/cost chart, per-task, image and speech
   tables, calibration diagrams, this build log. Data exported from the saved runs
@@ -140,7 +140,11 @@ unchanged by the new code; 34 tests pass.
   Hugging Face Spaces, slimmed from 10.5 GB to 2.25 GB by dropping Ollama's GPU libraries; tested end to end
   locally as uid 1000. Deploy steps in `DEPLOY.md` (Vercel for the site, Hugging Face Spaces for the API).
 
-**Next (Day 3):** deploy the site and API; fixed:XL / fixed:XXL held-out baselines (needs fresh quota); reasoning-length confidence
+- Hugging Face Docker Spaces turned out not to be free on this account; a Gradio-SDK launcher that downloads
+  Ollama on boot was written but not finished. Decision: static site for now (demo shows 6 recorded real
+  runs); backend images and build cache deleted (~14.7 GB).
+
+**Next (Day 3):** fixed:XL / fixed:XXL held-out baselines (needs fresh quota); reasoning-length confidence
 for the cloud tiers (threshold from train, XL → XXL escalation), then one held-out check; a reading prompt
 asking for the exact span, tuned on non-held-out SQuAD; Gemini as a second cloud provider; dashboard; demo
 video. (DeepSeek / Groq / Orca) using the letter-probability
