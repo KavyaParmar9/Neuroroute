@@ -74,5 +74,43 @@ unchanged by the new code; 34 tests pass.
   as the default: it is the local-only fallback for the trigger; with cloud allowed, the trigger goes to a
   cloud tier instead.
 
-**Next:** cloud tiers (DeepSeek / Groq / Orca) using the letter-probability
+**Cloud tiers (afternoon)**
+- DeepSeek dropped: the account balance is $0 and DeepSeek has no free tier. Orca dropped. Gemini keys
+  stored for later.
+- Cloud tiers now run on Groq's free plan: XL = `gpt-oss-20b`, XXL = `gpt-oss-120b` (both always reason;
+  think = high effort). Generic OpenAI-compatible client (works for Gemini later), retry-after on 429,
+  free-plan calls logged as $0 real spend plus list-price shadow cost.
+- First measurement, 200 train MCQ:
+
+| System | All 200 | 39 low-confidence | 161 confident | Mean latency | Shadow $/1k |
+|---|---|---|---|---|---|
+| fixed:M (4B) | 63.5% | 33% | 71% | 1.70 s | 0.009 |
+| fixed:L (8B) | 64.0% | 38% | 70% | 1.68 s | 0.016 |
+| fixed:XL (gpt-oss-20b) | 86.0% | 79% | 88% | 1.75 s | 0.034 |
+| fixed:XXL (gpt-oss-120b) | 92.0% | 90% | 93% | 1.84 s | 0.069 |
+| M, low-confidence → XXL | 74.5% | | | | |
+
+- Finding: on this laptop the cloud tiers are as fast as the local ones on MCQ, and far more accurate. The
+  4B's "confident" answers are still wrong 29% of the time, so the letter-probability trigger alone recovers
+  only part of the gap (74.5% vs 92%). Local-first is now only a cost / quota saving, not a speed one.
+
+**Quality-first routing (evening)**
+- Decision: with the cloud allowed, hard types start in the cloud. Per type, from train/dev: MCQ and
+  high-risk → `gpt-oss-120b`; math and everything else → `gpt-oss-20b` (train math 94.5% vs 94% for the
+  120B, local 8B 91.5% at 17.5 s); retrieved passages read by the 120B (dev 9/10 vs 8/10 for the 20B).
+  Arithmetic → calculator, small talk → 0.6B, images → local vision model, unchanged.
+- No local "easy facts" path: the queries the router used to start on 0.6B were almost all retrieval
+  questions plus 12 high-risk questions the keyword list misses.
+- Cloud failure (no key, quota, network) → the query continues on the local ladder (tested).
+- Old local-only router runs renamed `*-local`; `--no-cloud` router runs get that suffix automatically.
+- Dev: 91.2%, 1.5 s mean (local router 90.9%, 7.0 s).
+- Held-out (run once): **89.2%, 1.07 s mean** vs 85.4%, 11.6 s local-only. Math 95%, MCQ 80%, high-risk
+  100%; reading dropped 82.5% → 77.5% (gpt-oss paraphrases exact-span answers).
+- Grader: typographic characters → ASCII, hyphen between letters = space. Re-applied to all runs: 4 answers
+  changed, all from cloud runs (gpt-oss writes non-breaking hyphens).
+- Groq usage today ≈ 137K tokens on the 120B, 135K on the 20B (free plan: 200K/day each).
+
+**Next (Day 3):** fixed:XL / fixed:XXL held-out baselines (needs fresh quota); a reading prompt asking for
+the exact span, tuned on non-held-out SQuAD; multimodal spoken set with the cloud on; Gemini as a second
+cloud provider; confidence calibration; accuracy-vs-cost curve; dashboard; demo video. (DeepSeek / Groq / Orca) using the letter-probability
 trigger; confidence calibration; accuracy-vs-cost curve; dashboard; demo video.

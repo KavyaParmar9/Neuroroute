@@ -10,7 +10,7 @@ items = {json.loads(line)["id"]: json.loads(line) for line in (ROOT / "data" / "
 for path in sorted(glob.glob(str(ROOT / "data" / "runs" / "**" / "*.jsonl"), recursive=True)):
     rows, changed = [json.loads(line) for line in Path(path).read_text().splitlines()], 0
     for r in rows:
-        if r["type"] in ("math", "arithmetic"):
+        if r["type"] in ("math", "arithmetic") or r["id"] not in items:   # other datasets (train, multimodal)
             continue
         new = is_correct(items[r["id"]], r["answer"])
         if new != r["correct"]:

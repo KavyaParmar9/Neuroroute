@@ -3,8 +3,8 @@
 #  - Local (ollama) tiers: SHADOW prices = what a comparable hosted model would cost.
 #    The values below are ASSUMPTIONS — replace them with real listings for the same
 #    model sizes (e.g. OpenRouter / Together pages) before quoting numbers in the report.
-#  - DeepSeek tiers: REAL prices from api-docs.deepseek.com/quick_start/pricing (Nov 2026),
-#    peak rates; off-peak (50%) is applied automatically in pricing.py.
+#  - Groq tiers: Groq list prices (Oct 2026). On the free plan nothing is charged (free: true), so
+#    these are also shadow costs: what the calls would cost on the paid plan.
 
 providers:
   ollama:
@@ -12,13 +12,13 @@ providers:
     rpm: 10000            # local: effectively unlimited
     daily: 10000000
     timeout_s: 600
-  deepseek:
-    base_url: https://api.deepseek.com
-    api_key_env: DEEPSEEK_API_KEY
-    rpm: 60               # self-imposed (account concurrency limit is far higher)
-    daily: 3000           # hard cap on real API calls per day
-    max_spend_usd: 5.0    # hard cap on real spend; calls are refused past this
-    timeout_s: 300
+  groq:                   # OpenAI-compatible API
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    free: true            # free plan: no real spend
+    rpm: 30               # free plan, per model; also 1K requests and 200K tokens per day per model
+    daily: 1800           # our cap on API calls per day (both models together)
+    timeout_s: 120
 
 tiers:
   S:
@@ -64,20 +64,22 @@ tiers:
     supports_think: false
     price_in: 0.05
     price_out: 0.15
-  XL:
-    provider: deepseek
-    model: deepseek-flash
+  XL:                     # gpt-oss always reasons; think picks the effort level
+    provider: groq
+    model: openai/gpt-oss-20b
     supports_think: true
-    price_in: 0.30
-    price_in_cached: 0.006
-    price_out: 1.20
+    reasoning_effort: [low, high]   # [think off, think on]
+    think_max_tokens: 4096   # reasoning tokens count toward max_tokens, so budget them even when off
+    price_in: 0.075
+    price_out: 0.30
   XXL:
-    provider: deepseek
-    model: deepseek-v4-pro
+    provider: groq
+    model: openai/gpt-oss-120b
     supports_think: true
-    price_in: 1.32
-    price_in_cached: 0.044
-    price_out: 3.96
+    reasoning_effort: [low, high]   # [think off, think on]
+    think_max_tokens: 4096
+    price_in: 0.15
+    price_out: 0.60
 
 embedding:
   model: nomic-embed-text
@@ -95,6 +97,8 @@ retrieval:
   probe_threshold: 0.69
   # minimum tier for answering from retrieved passages (fixed:S reads them at 70%, fixed:L+rag at 90%)
   min_tier: L
+  # with the cloud on (dev RAG, reading retrieved passages): gpt-oss-120b 9/10 in 0.5 s, gpt-oss-20b 8/10
+  cloud_min_tier: XXL
 
 # deterministic decoding so benchmark runs are reproducible (part of the cache key)
 sampling:

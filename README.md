@@ -15,9 +15,10 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | Query | Route chosen | Latency |
 |---|---|---|
 | `What is 17*23?` | calculator tool, no model | ~0 ms |
-| `What is the capital of Japan?` | qwen3:0.6b (CPU) | 0.3 s |
-| Grade-school word problem | qwen3:4b-instruct, escalates with reasoning if unsure | ~8 s |
-| Medical / legal / financial question | qwen3:8b + independent verifier, may escalate to DeepSeek | longer, verified |
+| Grade-school word problem | gpt-oss-20b (Groq) | ~0.6 s |
+| Multiple-choice / medical / legal / financial question | gpt-oss-120b (Groq), the strongest tier | ~0.7 s |
+| Question answerable from the document index | retrieval, then gpt-oss-120b reads the passages | ~3 s |
+| Any of the above with the cloud off or out of quota | local ladder: qwen3 4B → 8B → 8B + reasoning, verifier for high-risk | ~2-30 s |
 | Question about an image | qwen3-vl:4b vision model (text models never see the image) | ~16 s |
 | Spoken question (audio file) | whisper speech-to-text, then routed like typed text | +1.7 s |
 
@@ -31,8 +32,9 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 - **Vision and audio**: an attached image routes to a vision-language model; an audio question is
   transcribed (faster-whisper) and then routed like text, so spoken arithmetic still reaches the calculator.
 - **Confidence estimation**: format checks, truncation, hedging, tier prior, cross-family verifier.
-- **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping.
-- **Cost & latency tracking**: real API prices (peak/off-peak) and *shadow prices* for local models; every
+- **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping; if the cloud is unavailable or
+  out of quota, the query continues on the local ladder.
+- **Cost & latency tracking**: API list prices (logged as shadow cost on Groq's free plan) and *shadow prices* for local models; every
   call logged with latency, tokens, cost and CPU temperature.
 - **Benchmark vs. fixed pipelines**: GSM8K, MMLU, SQuAD, arithmetic, small talk and high-risk questions,
   auto-graded, cached and resumable.
@@ -47,13 +49,13 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | M | `qwen3:4b-instruct` / `qwen3:4b` (reasoning) | local GPU/CPU | moderate questions, RAG |
 | L | `qwen3:8b` | local GPU/CPU | hard reasoning |
 | V | `llama3.2:3b` | local GPU/CPU | verifier (different model family) |
-| XL | `deepseek-flash` | DeepSeek API | escalation |
-| XXL | `deepseek-v4-pro` | DeepSeek API | high-risk escalation |
+| XL | `openai/gpt-oss-20b` | Groq API (free plan) | escalation |
+| XXL | `openai/gpt-oss-120b` | Groq API (free plan) | high-risk escalation |
 | VS / VL | `qwen3-vl:2b-instruct` / `qwen3-vl:4b-instruct` | local GPU | vision (router uses VL, see results) |
 | asr | faster-whisper `small` | CPU | speech-to-text |
 | embed | `nomic-embed-text` | local | retrieval |
 
-All local models are free via [Ollama](https://ollama.com). The DeepSeek tiers are optional. Without a key
+All local models are free via [Ollama](https://ollama.com). The Groq tiers are optional. Without a key
 the router stays local.
 
 ## Quickstart
@@ -62,7 +64,7 @@ the router stays local.
 git clone <your-repo-url> && cd neuroroute
 make setup          # venv + dependencies
 make models         # pull Ollama models (~18 GB)
-cp .env.example .env   # optional: add DEEPSEEK_API_KEY
+cp .env.example .env   # optional: add GROQ_API_KEY
 make data           # build benchmark + retrieval index
 make smoke          # end-to-end check
 make app            # dashboard at http://localhost:8501
@@ -163,6 +165,37 @@ What this shows:
   tier and relies on escalation. The training script only saves a tier model that beats that baseline.
 - The one small-talk miss: asked which language is spoken in Brazil, the 0.6B model answered "Português."
   (the language's own name) instead of "Portuguese".
+
+### With cloud tiers (held-out)
+
+Quality-first routing: arithmetic → calculator, small talk → 0.6B, images → local vision model, everything
+else starts in the cloud on Groq's free plan (multiple-choice and high-risk on `gpt-oss-120b`, the rest on
+`gpt-oss-20b`; retrieved passages are read by `gpt-oss-120b`). The per-type choice was made on the train and
+dev splits (see [docs/progress.md](docs/progress.md), Day 2), then held-out was run once.
+
+| System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
+|---|---|---|---|---|
+| NeuroRoute, local only (learned risk) | 85.4% | 11.63 s | 3.68 s | $0.0424 |
+| **NeuroRoute, cloud allowed (learned risk)** | **89.2%** | **1.07 s** | **0.56 s** | **$0.0586** |
+
+| Task type | Local only | Cloud allowed |
+|---|---|---|
+| arithmetic | 100% | 100% (calculator) |
+| math (GSM8K) | 92.5%, 31.0 s | 95%, 0.6 s |
+| multiple choice (MMLU) | 67.5%, 13.8 s | 80%, 0.6 s |
+| reading (SQuAD) | 82.5%, 5.4 s | 77.5%, 3.3 s |
+| high-risk | 83.3%, 7.9 s | 100%, 0.7 s |
+| small talk | 85.7% | 85.7% (same local 0.6B) |
+
+- On this laptop the cloud is both faster and more accurate, so routing to it is a quality *and* latency
+  win; the cost is real money on a paid plan (shadow $0.06 per 1k queries at Groq list prices) and the free
+  plan's daily quota.
+- Reading is the one regression: `gpt-oss` paraphrases ("contact-less ticketing" for "smart ticketing") where
+  the gold is an exact span. Not yet tuned (needs a non-held-out SQuAD set).
+- The grader now maps typographic characters to ASCII (`gpt-oss` writes non-breaking hyphens) and treats a
+  hyphen between letters as a space; re-applied to every saved run, it changed 4 answers, all from cloud runs.
+- Still to run (needs the next day's free quota): fixed:XL and fixed:XXL baselines on held-out, the
+  strongest fixed pipelines to compare against.
 
 ### Multimodal (held-out)
 

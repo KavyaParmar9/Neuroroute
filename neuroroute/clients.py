@@ -1,4 +1,4 @@
-"""Unified model client: one call() for Ollama and DeepSeek tiers, with caching,
+"""Unified model client: one call() for Ollama and OpenAI-compatible API tiers (Groq), with caching,
 rate limiting, cost (real + shadow) accounting and per-call telemetry."""
 from __future__ import annotations
 
@@ -57,7 +57,9 @@ class LLM:
             t["model"] = t["think_model"]
         lim = self.cfg["limits"]
         # max_tokens = answer budget; reasoning budget is added on top when thinking
-        max_tokens = (max_tokens or lim["answer_max_tokens"]) + (lim["think_max_tokens"] if think else 0)
+        # tiers that always reason (reasoning_effort) get the reasoning budget even with think off
+        reasons = think or "reasoning_effort" in t
+        max_tokens = (max_tokens or lim["answer_max_tokens"]) + (t.get("think_max_tokens", lim["think_max_tokens"]) if reasons else 0)
         key_src = {"model": t["model"], "messages": messages, "think": think, "max_tokens": max_tokens,
                    "sampling": self.cfg.get("sampling", {})}
         if logprobs:                        # only added when set, so existing cache keys stay valid
@@ -69,10 +71,10 @@ class LLM:
             res.from_cache, res.tier = True, tier
         else:
             self.limiter.acquire(t["provider"])
-            fn = self._ollama if t["provider"] == "ollama" else self._deepseek
+            fn = self._ollama if t["provider"] == "ollama" else self._openai
             res = fn(tier, t, messages, think, max_tokens, logprobs)
             res.cost_usd = price(t, res.tokens_in, res.tokens_out, res.cached_in)
-            res.real_cost = t["provider"] != "ollama"
+            res.real_cost = t["provider"] != "ollama" and not self.cfg["providers"][t["provider"]].get("free")
             self.store.record(t["provider"], res.cost_usd if res.real_cost else 0.0)
             self.store.put(key, asdict(res))
 
@@ -113,28 +115,30 @@ class LLM:
             extra={"load_s": d.get("load_duration", 0) / 1e9, "answer_prob": _first_token_prob(d.get("logprobs"))},
         )
 
-    def _deepseek(self, tier, t, messages, think, max_tokens, logprobs=False) -> CallResult:
-        p = self.cfg["providers"]["deepseek"]
+    def _openai(self, tier, t, messages, think, max_tokens, logprobs=False) -> CallResult:
+        """OpenAI-compatible chat completions (Groq). Retries 429/5xx, honouring retry-after."""
+        p = self.cfg["providers"][t["provider"]]
         key = os.environ.get(p["api_key_env"])
         if not key:
             raise BudgetExceeded(f"{p['api_key_env']} not set (put it in .env)")
-        body = {"model": t["model"], "messages": messages, "stream": False, "max_tokens": max_tokens,
-                "thinking": {"type": "enabled" if think else "disabled"},
-                "temperature": self.cfg.get("sampling", {}).get("temperature", 0)}
+        body = {"model": t["model"], "messages": messages, "max_tokens": max_tokens, **self.cfg.get("sampling", {})}
+        if effort := t.get("reasoning_effort"):
+            body["reasoning_effort"] = effort[bool(think)]
         t0 = time.perf_counter()
-        for attempt in range(5):
-            r = self.http.post(f"{p['base_url']}/chat/completions", json=body, timeout=p.get("timeout_s", 300),
+        for attempt in range(6):
+            r = self.http.post(f"{p['base_url']}/chat/completions", json=body, timeout=p.get("timeout_s", 120),
                                headers={"Authorization": f"Bearer {key}"})
             if r.status_code != 429 and r.status_code < 500:
                 break
-            time.sleep(2 ** attempt)
+            time.sleep(min(60.0, float(r.headers.get("retry-after", 2 ** attempt))))
         r.raise_for_status()
         d = r.json()
         choice, usage = d["choices"][0], d.get("usage", {})
+        msg = choice["message"]
         return CallResult(
-            tier=tier, model=t["model"], text=(choice["message"].get("content") or "").strip(),
-            reasoning=choice["message"].get("reasoning_content") or "",
+            tier=tier, model=t["model"], text=(msg.get("content") or "").strip(),
+            reasoning=msg.get("reasoning") or msg.get("reasoning_content") or "",
             tokens_in=usage.get("prompt_tokens", 0), tokens_out=usage.get("completion_tokens", 0),
-            cached_in=usage.get("prompt_cache_hit_tokens", 0),
+            cached_in=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
             latency_s=time.perf_counter() - t0, truncated=choice.get("finish_reason") == "length",
         )

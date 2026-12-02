@@ -45,6 +45,7 @@ def runs_dir(split: str):
 def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud: bool,
         split: str = "dev") -> pd.DataFrame:
     nr = NeuroRoute(allow_cloud=allow_cloud, learned=system == "router:learned")
+    name = system + ("+local" if parse_system(system) is None and not allow_cloud else "")   # router without cloud
     if split == "dev":
         items = load(types, per_type or DEV_PER_TYPE)
     elif split == "train":
@@ -54,7 +55,7 @@ def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud:
     else:
         items = load(types, per_type, offset=DEV_PER_TYPE)
     out_dir = runs_dir(split)
-    out_path = out_dir / f"{system.replace(':', '_').replace('+', '-')}.jsonl"
+    out_path = out_dir / f"{name.replace(':', '_').replace('+', '-')}.jsonl"
     out_dir.mkdir(parents=True, exist_ok=True)
     done = {json.loads(l)["id"] for l in out_path.read_text().splitlines()} if out_path.exists() else set()
     t_start = time.time()
@@ -65,9 +66,9 @@ def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud:
             plan = parse_system(system)
             task = item.get("task", item["type"])          # spoken items keep the type of the typed original
             media = {k: str(ROOT / item[k]) for k in ("image", "audio") if k in item}
-            tr = nr.answer(item["question"], plan=plan, task_type=TASK_TYPE[task], tag=system, **media)
+            tr = nr.answer(item["question"], plan=plan, task_type=TASK_TYPE[task], tag=name, **media)
             correct = is_correct({**item, "type": task}, tr.answer)
-            row = {"id": item["id"], "type": item["type"], "system": system, "correct": correct,
+            row = {"id": item["id"], "type": item["type"], "system": name, "correct": correct,
                    "latency_s": tr.latency_s, "cost_usd": tr.cost_usd, "confidence": tr.confidence,
                    "final_tier": tr.final_tier, "n_steps": len(tr.steps), "stop": tr.stop_reason,
                    "answer": tr.answer}
@@ -101,7 +102,7 @@ if __name__ == "__main__":
     ap.add_argument("--system", default="router", help="router | router:learned | fixed:S | fixed:M | fixed:L+think | fixed:L+rag | fixed:XL ...")
     ap.add_argument("--per-type", type=int, default=None, help="limit items per task type")
     ap.add_argument("--types", nargs="*", default=None)
-    ap.add_argument("--no-cloud", action="store_true", help="router may not escalate to DeepSeek")
+    ap.add_argument("--no-cloud", action="store_true", help="router may not escalate to the cloud tiers")
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--split", default="dev", choices=["dev", "heldout", "train", "mm", "mm-dev"],
                     help="dev = items 1-10 per type (used while tuning); heldout = items 11+ (never tuned on); "

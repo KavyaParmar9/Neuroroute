@@ -4,9 +4,15 @@ from __future__ import annotations
 import re
 import string
 
+# typographic characters some models emit (gpt-oss: non-breaking hyphen, narrow no-break space) -> ASCII
+_TYPO = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+                       "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2018": "'", "\u2019": "'",
+                       "\u201c": '"', "\u201d": '"'})
+
 
 def _norm(s: str) -> str:
-    s = s.lower()
+    s = s.translate(_TYPO).lower()
+    s = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", s)        # "ancestor-veneration" == "ancestor veneration"
     s = "".join(ch for ch in s if ch not in set(string.punctuation) - {"-", "."})
     s = re.sub(r"\b(a|an|the)\b", " ", s)
     return " ".join(s.split())

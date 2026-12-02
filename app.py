@@ -21,7 +21,7 @@ def router(allow_cloud: bool):
 tab_live, tab_bench = st.tabs(["Live routing", "Benchmark"])
 
 with tab_live:
-    allow_cloud = st.toggle("Allow cloud escalation (DeepSeek)", value=False)
+    allow_cloud = st.toggle("Allow cloud escalation (Groq)", value=False)
     q = st.text_area("Query", "A shop sells pens at 12 rupees each. Ravi buys 7 pens and pays with a 100 rupee "
                               "note. How much change does he get?")
     up_img, up_audio = st.columns(2)

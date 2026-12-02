@@ -8,12 +8,14 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import httpx
+
 from .asr import ASR
 from .clients import LLM, CallResult
 from .complexity import TIER_LADDER, VISION_LADDER, HeuristicEstimator, LearnedEstimator
 from .confidence import VERIFY_PROMPT, combine, heuristic_confidence, parse_verdict
 from .infra import BudgetExceeded
-from .planner import Plan, plan_for
+from .planner import CLOUD_TIERS, Plan, plan_for
 from .retrieval import Retriever
 from .tools import calculator, extract_expression
 
@@ -104,6 +106,7 @@ class NeuroRoute:
         rcfg = getattr(self.llm, "cfg", {}).get("retrieval", {})
         self.probe_threshold = rcfg.get("probe_threshold", 0.69)
         self.rag_min_tier = rcfg.get("min_tier", "L")
+        self.rag_min_tier_cloud = rcfg.get("cloud_min_tier", "XXL")
 
     def answer(self, query: str, context: str | None = None, plan: Plan | None = None,
                task_type: str | None = None, tag: str = "", image: str | None = None,
@@ -151,8 +154,9 @@ class NeuroRoute:
                 if est.task_type == "general":
                     est.task_type = tr.task_type = "rag"
                 # reading a passage needs a capable reader: 0.6B misread retrieved passages (70% vs 90% on 8B)
-                if plan.label == "router" and TIER_LADDER.index(plan.tier) < TIER_LADDER.index(self.rag_min_tier):
-                    plan.tier = tr.plan["tier"] = self.rag_min_tier
+                reader = self.rag_min_tier_cloud if plan.tier in CLOUD_TIERS else self.rag_min_tier
+                if plan.label == "router" and TIER_LADDER.index(plan.tier) < TIER_LADDER.index(reader):
+                    plan.tier = tr.plan["tier"] = reader
                     if TIER_LADDER.index(plan.max_tier) < TIER_LADDER.index(plan.tier):
                         plan.max_tier = tr.plan["max_tier"] = plan.tier
             tr.steps.append(Step("retrieve", latency_s=time.perf_counter() - t0,
@@ -175,9 +179,21 @@ class NeuroRoute:
             try:
                 res = self.llm.call(tier, msgs, think=think, tag=tag, logprobs=vision,
                                     max_tokens=ANSWER_TOKENS.get(est.task_type, 256))
-            except BudgetExceeded as e:
-                tr.stop_reason = f"budget: {e}"
-                break
+            except (BudgetExceeded, httpx.HTTPError) as e:
+                if tier not in CLOUD_TIERS or plan.label != "router":
+                    if isinstance(e, httpx.HTTPError):
+                        raise
+                    tr.stop_reason = f"budget: {e}"
+                    break
+                # cloud off / out of quota / unreachable: continue on the local ladder (the iterator sees the new steps)
+                tr.steps.append(Step("generate", tier, detail=f"cloud unavailable ({type(e).__name__}) -> local"))
+                local = plan_for(est, allow_cloud=False)
+                if plan.retrieve and TIER_LADDER.index(local.tier) < TIER_LADDER.index(self.rag_min_tier):
+                    local.tier = local.max_tier = self.rag_min_tier
+                local.retrieve, plan = plan.retrieve, local
+                tr.plan["fallback"] = asdict(local)
+                steps[i + 1:] = self._escalation_steps(local, est)
+                continue
             conf = heuristic_confidence(est.task_type, res.text, res.truncated, tier, res.extra.get("answer_prob"))
             key = None if res.truncated else answer_key(est.task_type, res.text)
             agreed = key is not None and key in seen
@@ -221,7 +237,7 @@ class NeuroRoute:
             elif tier == "L" and wants_reasoning:
                 steps += [("L", False), ("L", True)]
             else:
-                steps.append((tier, wants_reasoning and tier in ("XL", "XXL")))
+                steps.append((tier, wants_reasoning and tier in CLOUD_TIERS))
         return steps
 
     def _verify(self, query: str, answer: str, conf: float, tr: Trace, tag: str) -> float:

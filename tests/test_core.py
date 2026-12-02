@@ -1,5 +1,4 @@
 """Offline tests: no Ollama, no network, no API key."""
-import datetime as dt
 
 import pytest
 
@@ -7,7 +6,7 @@ from bench.grade import is_correct
 from neuroroute.clients import CallResult
 from neuroroute.complexity import HeuristicEstimator
 from neuroroute.confidence import combine, format_ok, parse_verdict
-from neuroroute.infra import BudgetExceeded, RateLimiter, Store, deepseek_is_peak, price
+from neuroroute.infra import BudgetExceeded, RateLimiter, Store, price
 from neuroroute.planner import fixed_plan, plan_for
 from neuroroute.router import NeuroRoute
 from neuroroute.tools import calculator, extract_expression
@@ -65,9 +64,13 @@ def test_estimator_types():
 
 def test_planner():
     assert plan_for(est.estimate("What is 17*23?")).tool == "calculator"
-    p = plan_for(est.estimate("What is the maximum safe dosage of ibuprofen?"))
-    assert p.verify and p.max_tier == "XXL"
-    assert plan_for(est.estimate("What is the maximum safe dosage of ibuprofen?"), allow_cloud=False).max_tier == "L"
+    risky = est.estimate("What is the maximum safe dosage of ibuprofen?")
+    assert plan_for(risky).tier == "XXL"                                  # quality-first: cloud
+    local = plan_for(risky, allow_cloud=False)
+    assert local.verify and local.max_tier == "L"
+    assert plan_for(est.estimate("Which is correct?\nA) x\nB) y\nC) z\nD) w")).tier == "XXL"
+    assert plan_for(est.estimate("Ravi buys 7 pens at 12 rupees each. How much does he pay in total?")).tier == "XL"
+    assert plan_for(est.estimate("Hi! How are you?")).max_tier == "S"    # small talk stays local
     f = fixed_plan("L", think=True, retrieve=True)
     assert f.ladder() == ["L"] and f.label == "fixed:L+think+rag"
 
@@ -82,12 +85,6 @@ def test_confidence():
 
 
 # ------------------------------------------------------------------ pricing + limits
-def test_peak_window():
-    assert deepseek_is_peak(dt.datetime(2026, 12, 1, 2, 0, tzinfo=dt.timezone.utc))      # Tue 02:00 UTC
-    assert not deepseek_is_peak(dt.datetime(2026, 12, 1, 5, 0, tzinfo=dt.timezone.utc))  # Tue 05:00 UTC
-    assert not deepseek_is_peak(dt.datetime(2026, 12, 5, 2, 0, tzinfo=dt.timezone.utc))  # Sat
-
-
 def test_price_local():
     tier = {"provider": "ollama", "price_in": 1.0, "price_out": 2.0}
     assert price(tier, 1_000_000, 1_000_000) == pytest.approx(3.0)
@@ -203,6 +200,7 @@ def test_grading_yes_no_and_short_answers():
     assert not is_correct({"type": "risk", "gold": ["18"]}, "About 180 days")       # whole-word match for short golds
     assert is_correct({"type": "risk", "gold": ["18"]}, "It is 18 years.")
     assert not is_correct({"type": "risk", "gold": ["5"]}, "2.5 inches")
+    assert is_correct({"type": "rag", "gold": ["ancestor veneration"]}, "Ancestor\u2011veneration rituals")
 
 
 def test_heldout_split_disjoint(tmp_path, monkeypatch):
@@ -267,3 +265,21 @@ def test_router_audio_escalates_unsure_transcript():
     tr = nr.answer("", audio="q.wav")
     assert [s.detail.split(":")[0] for s in tr.steps[:2]] == ["whisper-small", "whisper-big (escalated)"]
     assert tr.query == "Should you put butter on a burn?"
+
+
+class CloudDownLLM(FakeLLM):
+    """Cloud tiers fail (quota / network) -> router falls back to the local ladder."""
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
+        if tier in ("XL", "XXL"):
+            self.calls.append((tier, think))
+            raise BudgetExceeded("groq: daily call cap reached")
+        return super().call(tier, messages, think, max_tokens, use_cache, tag, logprobs)
+
+
+def test_router_cloud_failure_falls_back_to_local():
+    llm = CloudDownLLM()
+    tr = NeuroRoute(llm=llm, learned=False, allow_cloud=True).answer(
+        "Ravi buys 7 pens at 12 rupees each. How much does he pay in total?", task_type="math")
+    assert llm.calls[0] == ("XL", False) and llm.calls[1][0] == "M"
+    assert tr.answer == "Answer: 16" and tr.final_tier == "M" and "fallback" in tr.plan

@@ -5,6 +5,12 @@ from dataclasses import dataclass, field
 
 from .complexity import TIER_LADDER, VISION_LADDER, Estimate
 
+CLOUD_TIERS = ("XL", "XXL")
+# Quality-first start tiers when the cloud is allowed. Measured Dec 2 (docs/progress.md): on this laptop the
+# Groq tiers answer as fast as the local ones and far more accurately (train MCQ: 120B 92% vs local 4B 64%;
+# train math: 20B 94.5% vs local 8B 91.5% at 2 s vs 17.5 s). The local ladder is the offline fallback.
+CLOUD_START = {"mcq": "XXL"}            # high-risk -> XXL too; everything else -> XL
+
 
 @dataclass
 class Plan:
@@ -43,6 +49,15 @@ def plan_for(est: Estimate, allow_cloud: bool = True) -> Plan:
         p.max_tier, p.budget_s = "S", 5
         p.notes.append("small talk -> smallest model, no escalation")
         return p
+    if allow_cloud:
+        p.tier, p.max_tier = ("XXL" if est.risk else CLOUD_START.get(est.task_type, "XL")), "XXL"
+        p.notes.append(f"quality-first -> cloud {p.tier}")
+        if est.risk:
+            p.confidence_threshold, p.budget_usd = 0.85, 0.02
+            p.notes.append("high-risk -> strongest model, higher confidence bar")
+        if p.retrieve:
+            p.notes.append("knowledge lookup -> retrieval")
+        return p
     if est.difficulty < 0.25 and not est.risk:
         p.confidence_threshold = 0.5   # short factual queries: accept the small model's answer
     if est.task_type == "math":
@@ -54,7 +69,6 @@ def plan_for(est: Estimate, allow_cloud: bool = True) -> Plan:
         p.tier = max(p.tier, "M", key=TIER_LADDER.index)
     if est.risk:
         p.verify, p.confidence_threshold, p.budget_usd = True, 0.85, 0.02
-        p.max_tier = "XXL" if allow_cloud else "L"
         p.notes.append("high-risk -> verifier + higher confidence bar")
     if p.retrieve:
         p.notes.append("knowledge lookup -> retrieval")

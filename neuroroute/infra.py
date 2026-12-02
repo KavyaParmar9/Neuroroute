@@ -114,19 +114,10 @@ class RateLimiter:
 
 
 # ---------------------------------------------------------------- pricing
-def deepseek_is_peak(now: dt.datetime | None = None) -> bool:
-    """Peak: Mon-Fri 01:00-04:00 and 06:00-10:00 UTC (Chinese holidays ignored)."""
-    now = now or dt.datetime.now(dt.timezone.utc)
-    return now.weekday() < 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10)
-
-
 def price(tier: dict, tokens_in: int, tokens_out: int, cached_in: int = 0) -> float:
     p_in, p_out = tier["price_in"], tier["price_out"]
     p_cached = tier.get("price_in_cached", p_in)
-    cost = ((tokens_in - cached_in) * p_in + cached_in * p_cached + tokens_out * p_out) / 1e6
-    if tier["provider"] == "deepseek" and not deepseek_is_peak():
-        cost *= 0.5
-    return cost
+    return ((tokens_in - cached_in) * p_in + cached_in * p_cached + tokens_out * p_out) / 1e6
 
 
 # ---------------------------------------------------------------- telemetry
