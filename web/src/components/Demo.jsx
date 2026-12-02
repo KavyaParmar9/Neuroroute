@@ -71,7 +71,8 @@ export default function Demo() {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 8000);
     fetch(`${API}/api/health`, { signal: ctl.signal })
-      .then((r) => setStatus(r.ok ? "online" : "asleep"))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => setStatus(d.ready === false ? "warming" : "online"))
       .catch(() => setStatus("asleep"))
       .finally(() => clearTimeout(t));
     return () => ctl.abort();
@@ -113,30 +114,35 @@ export default function Demo() {
     none: "Recorded runs only",
     checking: "Checking live API…",
     online: "Live API online",
+    warming: "Live API is starting up (~2-3 min after waking); recorded runs meanwhile",
     asleep: "Live API asleep: the first query wakes it (~1 min)",
   }[status];
 
   return (
     <div className="demo">
       <div className="card">
-        <label htmlFor="q"><h3>Ask anything</h3></label>
-        <textarea id="q" value={query} maxLength={1000} onChange={(e) => setQuery(e.target.value)} />
+        <label htmlFor="q"><h3>{API ? "Ask anything" : "Pick a question"}</h3></label>
+        <textarea id="q" value={query} maxLength={1000} readOnly={!API} onChange={(e) => setQuery(e.target.value)} />
         <div className="chips">
           {examples.map((ex, i) => (
             <button key={i} className="chip" onClick={() => pick(i)}>{SHORT[i] || `Example ${i + 1}`}</button>
           ))}
         </div>
-        <div className="row">
-          <button className="btn" onClick={run} disabled={loading || !query.trim()}>
-            {loading ? "Routing…" : "Route it live"}
-          </button>
-          <span className="small muted">{statusText}</span>
-        </div>
+        {API && (
+          <div className="row">
+            <button className="btn" onClick={run} disabled={loading || !query.trim()}>
+              {loading ? "Routing…" : "Route it live"}
+            </button>
+            <span className="small muted">{statusText}</span>
+          </div>
+        )}
         {error && <div className="notice err" role="alert">{error}</div>}
         <div className="notice">
-          The live server runs the real router: calculator, the 0.6B local model, retrieval and the risk classifier on a
+          {API ? <>The live server runs the real router: calculator, the 0.6B local model, retrieval and the risk classifier on a
           free CPU host, with the cloud tiers on Groq's free plan. The 4B/8B local fallback, images and audio run only
-          on the development laptop. Rate limited to protect the free quota.
+          on the development laptop. Rate limited to protect the free quota.</> : <>These are real runs of the router,
+          recorded from its API: each shows the route it chose for that question, with the measured latency, cost and
+          confidence. To try your own questions, run NeuroRoute locally (see the README on GitHub).</>}
         </div>
       </div>
       <Trace tr={result.tr} source={result.source} />
