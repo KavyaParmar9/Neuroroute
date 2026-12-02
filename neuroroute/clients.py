@@ -69,6 +69,7 @@ class LLM:
         if use_cache and (hit := self.store.get(key)):
             res = CallResult(**hit)
             res.from_cache, res.tier = True, tier
+            res.cost_usd = price(t, res.tokens_in, res.tokens_out, res.cached_in)   # current prices, not cached ones
         else:
             self.limiter.acquire(t["provider"])
             fn = self._ollama if t["provider"] == "ollama" else self._openai

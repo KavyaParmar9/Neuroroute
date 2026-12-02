@@ -1,8 +1,10 @@
 # NeuroRoute configuration
 # Prices are USD per 1M tokens.
 #  - Local (ollama) tiers: SHADOW prices = what a comparable hosted model would cost.
-#    The values below are ASSUMPTIONS — replace them with real listings for the same
-#    model sizes (e.g. OpenRouter / Together pages) before quoting numbers in the report.
+#    Source: OpenRouter's live model list (openrouter.ai/api/v1/models), 2026-12-02. None of the exact
+#    local models has a live hosted endpoint any more, so each tier uses the nearest listed model by
+#    parameter count and modality (noted per tier). Small hosted models sit at a price floor, so per-token
+#    prices are not ordered by size; the real difference between local tiers is latency.
 #  - Groq tiers: Groq list prices (Oct 2026). On the free plan nothing is charged (free: true), so
 #    these are also shadow costs: what the calls would cost on the paid plan.
 
@@ -26,44 +28,44 @@ tiers:
     model: "qwen3:0.6b"
     num_gpu: 0            # measured: 0.6B is 3.4x faster on CPU than on Arc iGPU
     supports_think: true
-    price_in: 0.02
-    price_out: 0.05
+    price_in: 0.08          # liquid/lfm-3-1.7b (no hosted model <= 1.5B listed)
+    price_out: 0.20
   M:
     provider: ollama
     model: "qwen3:4b-instruct"   # non-thinking variant
     think_model: "qwen3:4b"      # qwen3:4b (2507) is thinking-only and ignores think=false
     num_gpu: 99           # iGPU: ~3x faster prompt processing
     supports_think: true
-    price_in: 0.05
-    price_out: 0.15
+    price_in: 0.05          # google/gemma-3-4b-it
+    price_out: 0.10
   L:
     provider: ollama
     model: "qwen3:8b"
     num_gpu: 99
     supports_think: true
-    price_in: 0.10
-    price_out: 0.30
+    price_in: 0.05          # meta-llama/llama-3.1-8b-instruct
+    price_out: 0.08
   V:                      # verifier — different model family from the Qwen tiers
     provider: ollama
     model: "llama3.2:3b"
     num_gpu: 99
     supports_think: false
-    price_in: 0.03
-    price_out: 0.06
+    price_in: 0.05          # meta-llama/llama-3.2-3b-instruct (exact model)
+    price_out: 0.33
   VS:                     # vision, small (image inputs only)
     provider: ollama
     model: "qwen3-vl:2b-instruct"   # default qwen3-vl tags are thinking-only and ignore think=false
     num_gpu: 99           # measured: 2x faster than CPU with an image
     supports_think: false
-    price_in: 0.03
+    price_in: 0.05          # google/gemma-3-4b-it (smallest listed vision model)
     price_out: 0.10
   VL:                     # vision, large
     provider: ollama
     model: "qwen3-vl:4b-instruct"
     num_gpu: 99
     supports_think: false
-    price_in: 0.05
-    price_out: 0.15
+    price_in: 0.05          # google/gemma-3-4b-it (vision, 4B)
+    price_out: 0.10
   XL:                     # gpt-oss always reasons; think picks the effort level
     provider: groq
     model: openai/gpt-oss-20b

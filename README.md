@@ -116,18 +116,30 @@ same `--per-type`.
 
 **Held-out set:** 185 graded queries never used for tuning (items 11 and up of each type: 40 arithmetic,
 40 GSM8K, 40 MMLU, 40 SQuAD, 18 high-risk, 7 small talk; 3 more small-talk items are greetings with no
-gold answer). Deterministic decoding (temperature 0, seed 42), local models only. Laptop with an Intel
-Arc iGPU, thermally throttled. Costs use placeholder shadow prices.
+gold answer). Deterministic decoding (temperature 0, seed 42). Laptop with an Intel Arc iGPU, thermally
+throttled.
+
+**Shadow cost** = what the same tokens would cost on a hosted API: OpenRouter's live list on 2026-12-02 for
+local tiers (none of the exact local models has a live hosted endpoint, so each tier is priced as the nearest
+listed model by size and modality, see `config.yaml`), Groq's list price for the cloud tiers (free plan, so
+$0 was actually spent). Hosted small models sit at a price floor, so per-token prices are not ordered by
+model size: the 0.6B tier is priced above the 8B one.
+
+![Held-out accuracy vs latency and vs shadow cost](docs/img/frontier.svg)
+
+*(`python -m scripts.plot_frontier` regenerates the chart from the saved runs.)*
+
+**Local models only:**
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
-| fixed:S (0.6B) | 40.0% | 0.94 s | 0.65 s | $0.0034 |
-| fixed:M (4B) | 67.6% | 7.69 s | 2.97 s | $0.0167 |
-| fixed:L (8B) | 73.5% | 6.02 s | 2.42 s | $0.0203 |
-| fixed:L+rag (8B + retrieval always) | 83.2% | 8.90 s | 5.68 s | $0.0778 |
-| fixed:L+think (8B + reasoning always) | 65.4% | 74.20 s | 60.39 s | $0.1862 |
-| NeuroRoute (heuristic estimator) | 84.3% | 9.87 s | 3.09 s | $0.0375 |
-| **NeuroRoute (learned risk classifier)** | **85.4%** | **11.63 s** | **3.68 s** | **$0.0424** |
+| fixed:S (0.6B) | 40.0% | 0.94 s | 0.65 s | $0.0135 |
+| fixed:M (4B) | 67.6% | 7.69 s | 2.97 s | $0.0123 |
+| fixed:L (8B) | 73.5% | 6.02 s | 2.42 s | $0.0072 |
+| fixed:L+rag (8B + retrieval always) | 83.2% | 8.90 s | 5.68 s | $0.0363 |
+| fixed:L+think (8B + reasoning always) | 65.4% | 74.20 s | 60.39 s | $0.0513 |
+| NeuroRoute (heuristic estimator) | 84.3% | 9.87 s | 3.04 s | $0.0191 |
+| **NeuroRoute (learned risk classifier)** | **85.4%** | **11.64 s** | **3.70 s** | **$0.0212** |
 
 | Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute (heuristic) | NeuroRoute (learned risk) |
 |---|---|---|---|---|---|
@@ -175,8 +187,8 @@ dev splits (see [docs/progress.md](docs/progress.md), Day 2), then held-out was 
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
-| NeuroRoute, local only (learned risk) | 85.4% | 11.63 s | 3.68 s | $0.0424 |
-| **NeuroRoute, cloud allowed (learned risk)** | **89.2%** | **1.07 s** | **0.56 s** | **$0.0586** |
+| NeuroRoute, local only (learned risk) | 85.4% | 11.64 s | 3.70 s | $0.0212 |
+| **NeuroRoute, cloud allowed (learned risk)** | **89.2%** | **1.07 s** | **0.56 s** | **$0.0585** |
 
 | Task type | Local only | Cloud allowed |
 |---|---|---|
@@ -194,6 +206,12 @@ dev splits (see [docs/progress.md](docs/progress.md), Day 2), then held-out was 
   the gold is an exact span. Not yet tuned (needs a non-held-out SQuAD set).
 - The grader now maps typographic characters to ASCII (`gpt-oss` writes non-breaking hyphens) and treats a
   hyphen between letters as a space; re-applied to every saved run, it changed 4 answers, all from cloud runs.
+- **Confidence calibration.** Local router: ECE 0.067, AUROC 0.78 (0.71 on model answers, calculator
+  excluded): its confidence separates right from wrong answers. Cloud router: ECE 0.063 but AUROC 0.43 on
+  model answers: `gpt-oss` on Groq returns no token probabilities, so its confidence is only a per-tier prior,
+  right on average but blind to individual answers. A candidate signal, measured on the train split: reasoning
+  length. Short reasoning means right 91-98% of the time, the longest quarter 72-86% (AUROC 0.75-0.90 across
+  XL/XXL, MCQ/math). Not yet used by the router.
 - Still to run (needs the next day's free quota): fixed:XL and fixed:XXL baselines on held-out, the
   strongest fixed pipelines to compare against.
 
@@ -221,13 +239,16 @@ baseline measures what the image adds.
 `espeak-ng` (a robotic synthetic voice, harder than a human speaker). The 10 bracketed arithmetic
 expressions are left out because spoken without brackets they mean something else.
 
-| Task | Spoken, whisper `base` | Spoken, whisper `small` | Same questions typed |
-|---|---|---|---|
-| arithmetic (30) | 53.3% | 90.0% | 100% |
-| small talk (7) | 57.1% | 71.4% | 85.7% |
-| math, GSM8K (40) | 60.0% | 82.5% | 92.5% |
-| high-risk (18) | 61.1% | 83.3% | 83.3% |
-| **all (95)** | **57.9%** | **84.2%** | **92.6%** |
+| Task | Spoken, whisper `base` | Spoken, whisper `small` | Same questions typed | Spoken, `small`, cloud allowed |
+|---|---|---|---|---|
+| arithmetic (30) | 53.3% | 90.0% | 100% | 90.0% |
+| small talk (7) | 57.1% | 71.4% | 85.7% | 71.4% |
+| math, GSM8K (40) | 60.0% | 82.5% | 92.5% | 87.5% |
+| high-risk (18) | 61.1% | 83.3% | 83.3% | 100% |
+| **all (95)** | **57.9%** | **84.2%** | **92.6%** | **89.5%** (2.6 s mean vs 19.4 s local) |
+
+The first three columns are local only. Arithmetic and small talk are unchanged with the cloud on (calculator
+and the local 0.6B either way).
 
 - The remaining gap is transcription: `base` heard "butter on a burn" as "murder on a burn" and "306" as
   "3006". The model was chosen on 39 separate spoken dev clips: word error rate `base` 12.1% (0.7 s/clip),
@@ -239,6 +260,9 @@ expressions are left out because spoken without brackets they mean something els
   commas ("3,948").
 
 <details><summary>Dev-set results (55 queries used while tuning)</summary>
+
+Costs in this table are at the earlier placeholder shadow prices (these older runs predate prompt changes,
+so they cannot be replayed from the cache at the new prices).
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
