@@ -1,0 +1,7 @@
+# demo API (cloud mode). scikit-learn must match the version that pickled data/estimator.pkl.
+fastapi==0.165.0
+uvicorn==0.55.0
+httpx==0.29.0
+pyyaml==6.0.4
+numpy==2.5.5
+scikit-learn==1.9.1

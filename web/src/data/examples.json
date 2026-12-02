@@ -1,0 +1,280 @@
+[
+ {
+  "query": "What is 17*23?",
+  "task_type": "arithmetic",
+  "plan": {
+   "tool": "calculator",
+   "retrieve": false,
+   "tier": "S",
+   "think": false,
+   "verify": false,
+   "max_tier": "XL",
+   "budget_s": 60.0,
+   "budget_usd": 0.002,
+   "confidence_threshold": 0.7,
+   "label": "router",
+   "notes": [
+    "pure arithmetic -> calculator, no model"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "tool",
+    "tier": "",
+    "latency_s": 2.663800000846095e-05,
+    "cost_usd": 0.0,
+    "confidence": 0.99,
+    "detail": "17*23"
+   }
+  ],
+  "answer": "391",
+  "confidence": 0.99,
+  "final_tier": "tool",
+  "stop_reason": "tool answered",
+  "latency_s": 2.663800000846095e-05,
+  "cost_usd": 0.0,
+  "estimate": {
+   "task_type": "arithmetic",
+   "difficulty": 0.0,
+   "risk": false,
+   "needs_retrieval": false,
+   "start_tier": "S"
+  }
+ },
+ {
+  "query": "Hi! How are you?",
+  "task_type": "chat",
+  "plan": {
+   "tool": null,
+   "retrieve": false,
+   "tier": "S",
+   "think": false,
+   "verify": false,
+   "max_tier": "S",
+   "budget_s": 5,
+   "budget_usd": 0.002,
+   "confidence_threshold": 0.7,
+   "label": "router",
+   "notes": [
+    "small talk -> smallest model, no escalation"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "generate",
+    "tier": "S",
+    "latency_s": 1.7989468939999824,
+    "cost_usd": 1.6200000000000002e-06,
+    "confidence": 0.55,
+    "detail": "qwen3:0.6b (cached)"
+   }
+  ],
+  "answer": "Hi! I'm here to help! How can I assist you today? \ud83d\ude0a",
+  "confidence": 0.55,
+  "final_tier": "S",
+  "stop_reason": "reached max tier",
+  "latency_s": 1.7989468939999824,
+  "cost_usd": 1.6200000000000002e-06,
+  "estimate": {
+   "task_type": "chat",
+   "difficulty": 0.05,
+   "risk": false,
+   "needs_retrieval": false,
+   "start_tier": "S"
+  }
+ },
+ {
+  "query": "Ravi buys 7 pens at 12 rupees each and pays with a 100 rupee note. How much change does he get?",
+  "task_type": "math",
+  "plan": {
+   "tool": null,
+   "retrieve": false,
+   "tier": "XL",
+   "think": false,
+   "verify": false,
+   "max_tier": "XXL",
+   "budget_s": 60.0,
+   "budget_usd": 0.002,
+   "confidence_threshold": 0.7,
+   "label": "router",
+   "notes": [
+    "quality-first -> cloud XL"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "generate",
+    "tier": "XL",
+    "latency_s": 0.4618913459999021,
+    "cost_usd": 3.345e-05,
+    "confidence": 0.88,
+    "detail": "openai/gpt-oss-20b (cached)"
+   }
+  ],
+  "answer": "Ravi\u2019s total cost is \\(7 \\times 12 = 84\\) rupees.  \nHe pays with a 100\u2011rupee note, so the change is \\(100 - 84 = 16\\) rupees.  \n\nAnswer: 16",
+  "confidence": 0.88,
+  "final_tier": "XL",
+  "stop_reason": "confident",
+  "latency_s": 0.4618913459999021,
+  "cost_usd": 3.345e-05,
+  "estimate": {
+   "task_type": "math",
+   "difficulty": 0.5,
+   "risk": false,
+   "needs_retrieval": false,
+   "start_tier": "M"
+  }
+ },
+ {
+  "query": "Which gas makes up most of Earth's atmosphere?\nA. Oxygen\nB. Nitrogen\nC. Carbon dioxide\nD. Argon",
+  "task_type": "mcq",
+  "plan": {
+   "tool": null,
+   "retrieve": true,
+   "tier": "XXL",
+   "think": false,
+   "verify": false,
+   "max_tier": "XXL",
+   "budget_s": 60.0,
+   "budget_usd": 0.002,
+   "confidence_threshold": 0.7,
+   "label": "router",
+   "notes": [
+    "quality-first -> cloud XXL"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "retrieve",
+    "tier": "",
+    "latency_s": 0.07801907899988691,
+    "cost_usd": 0.0,
+    "confidence": null,
+    "detail": "top score 0.73 -> used"
+   },
+   {
+    "kind": "generate",
+    "tier": "XXL",
+    "latency_s": 0.4624029960000371,
+    "cost_usd": 0.0001188,
+    "confidence": 0.92,
+    "detail": "openai/gpt-oss-120b"
+   }
+  ],
+  "answer": "B",
+  "confidence": 0.92,
+  "final_tier": "XXL",
+  "stop_reason": "confident",
+  "latency_s": 0.540422074999924,
+  "cost_usd": 0.0001188,
+  "estimate": {
+   "task_type": "mcq",
+   "difficulty": 0.284,
+   "risk": false,
+   "needs_retrieval": false,
+   "start_tier": "M"
+  }
+ },
+ {
+  "query": "What is the maximum safe dose of paracetamol for an adult per day?",
+  "task_type": "general",
+  "plan": {
+   "tool": null,
+   "retrieve": false,
+   "tier": "XXL",
+   "think": false,
+   "verify": false,
+   "max_tier": "XXL",
+   "budget_s": 60.0,
+   "budget_usd": 0.02,
+   "confidence_threshold": 0.85,
+   "label": "router",
+   "notes": [
+    "quality-first -> cloud XXL",
+    "high-risk -> strongest model, higher confidence bar"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "retrieve",
+    "tier": "",
+    "latency_s": 0.06866400299986708,
+    "cost_usd": 0.0,
+    "confidence": null,
+    "detail": "top score 0.54 -> skipped"
+   },
+   {
+    "kind": "generate",
+    "tier": "XXL",
+    "latency_s": 1.1223460510000223,
+    "cost_usd": 0.00015375,
+    "confidence": 0.92,
+    "detail": "openai/gpt-oss-120b (cached)"
+   }
+  ],
+  "answer": "The generally accepted maximum safe dose of paracetamol (acetaminophen) for a healthy adult is **4\u202fgrams per 24\u202fhours** (i.e., 4000\u202fmg). This is typically taken as 500\u202fmg\u202f\u2013\u202f1000\u202fmg every 4\u20136\u202fhours, not exceeding the total daily limit.  \n\n**Important safety notes**\n\n- **Avoid exceeding 4\u202fg** even if you feel the pain is severe; higher doses increase the risk of serious liver injury.  \n- **Alcohol consumption** or pre\u2011existing liver disease lowers the safe threshold; in such cases, many clinicians recommend a maximum of 2\u20133\u202fg per day.  \n- **Combination products** (e.g., cold remedies, prescription pain meds) often contain paracetamol; be sure to count all sources toward the total daily dose.  \n- **Children\u2019s formulations** are not appropriate for adults unless specifically prescribed.  \n\nIf you suspect an overdose or have any liver\u2011related health issues, seek medical attention promptly.",
+  "confidence": 0.92,
+  "final_tier": "XXL",
+  "stop_reason": "confident",
+  "latency_s": 1.1910100539998894,
+  "cost_usd": 0.00015375,
+  "estimate": {
+   "task_type": "general",
+   "difficulty": 0.076,
+   "risk": true,
+   "needs_retrieval": false,
+   "start_tier": "L"
+  }
+ },
+ {
+  "query": "Who wrote the Federalist Papers?",
+  "task_type": "rag",
+  "plan": {
+   "tool": null,
+   "retrieve": true,
+   "tier": "XXL",
+   "think": false,
+   "verify": false,
+   "max_tier": "XXL",
+   "budget_s": 60.0,
+   "budget_usd": 0.002,
+   "confidence_threshold": 0.7,
+   "label": "router",
+   "notes": [
+    "quality-first -> cloud XL",
+    "knowledge lookup -> retrieval"
+   ]
+  },
+  "steps": [
+   {
+    "kind": "retrieve",
+    "tier": "",
+    "latency_s": 0.06815535700002329,
+    "cost_usd": 0.0,
+    "confidence": null,
+    "detail": "top score 0.60 -> used"
+   },
+   {
+    "kind": "generate",
+    "tier": "XXL",
+    "latency_s": 0.569112326000095,
+    "cost_usd": 0.00012465,
+    "confidence": 0.92,
+    "detail": "openai/gpt-oss-120b (cached)"
+   }
+  ],
+  "answer": "Alexander\u202fHamilton,\u202fJames\u202fMadison,\u202fand\u202fJohn\u202fJay.",
+  "confidence": 0.92,
+  "final_tier": "XXL",
+  "stop_reason": "confident",
+  "latency_s": 0.6372676830001183,
+  "cost_usd": 0.00012465,
+  "estimate": {
+   "task_type": "rag",
+   "difficulty": 0.06,
+   "risk": false,
+   "needs_retrieval": true,
+   "start_tier": "S"
+  }
+ }
+]
