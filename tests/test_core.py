@@ -19,13 +19,18 @@ from neuroroute.tools import calculator, extract_expression
     ("17 x 23 = ?", "17*23", "391"),
     ("Calculate (12+5)/3", "(12+5)/3", "5.6666666667"),
     ("What is 2^10?", "2**10", "1024"),
+    ("What is 17 times 23?", "17 * 23", "391"),                          # transcribed speech
+    ("Calculate 523 plus 47 multiplied by 12", "523 + 47 * 12", "1087"),
+    ("100 divided by 4 minus 5", "100 / 4 - 5", "20"),
+    ("What is 3,948 divided by 42?", "3948 / 42", "94"),                 # whisper writes thousands commas
 ])
 def test_calculator(q, expr, val):
     assert extract_expression(q) == expr
     assert calculator(expr) == val
 
 
-@pytest.mark.parametrize("q", ["What is the capital of France?", "Box 3", "How many 3 apples?", "Calculate 5"])
+@pytest.mark.parametrize("q", ["What is the capital of France?", "Box 3", "How many 3 apples?", "Calculate 5",
+                               "What times does the shop open?", "Add 5 plus tax"])
 def test_not_arithmetic(q):
     assert extract_expression(q) is None
 
@@ -111,7 +116,7 @@ class FakeLLM:
     def __init__(self):
         self.calls = []
 
-    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag=""):
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
         self.calls.append((tier, think))
         text = "" if tier == "S" else "Answer: 16"
         return CallResult(tier=tier, model=f"fake-{tier}", text=text, tokens_in=10, tokens_out=5,
@@ -176,7 +181,7 @@ def test_answer_key():
 class AgreeLLM(FakeLLM):
     """M is truncated (no usable answer); L says 42 but below the bar; L+think also says 42 -> agreement."""
 
-    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag=""):
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
         self.calls.append((tier, think))
         return CallResult(tier=tier, model=f"fake-{tier}", text="Answer: 42", truncated=(tier == "M"),
                           tokens_in=10, tokens_out=5, latency_s=0.1)
@@ -211,3 +216,54 @@ def test_heldout_split_disjoint(tmp_path, monkeypatch):
     dev = {x["id"] for x in ds.load(limit_per_type=10)}
     held = {x["id"] for x in ds.load(offset=10)}
     assert len(dev) == 20 and len(held) == 10 and not dev & held
+
+
+class VisionLLM(FakeLLM):
+    """Small vision model is unsure (answer prob 0.4); large one is sure (0.95). Records whether images were sent."""
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
+        self.calls.append((tier, "images" in messages[-1], logprobs))
+        p = {"VS": 0.4, "VL": 0.95}.get(tier)
+        return CallResult(tier=tier, model=f"fake-{tier}", text="C" if tier == "VS" else "B", latency_s=0.1,
+                          extra={"answer_prob": p})
+
+
+def test_router_vision_ladder(tmp_path):
+    img = tmp_path / "x.png"
+    img.write_bytes(b"\x89PNG fake")
+    llm = VisionLLM()
+    nr = NeuroRoute(llm=llm, learned=False)
+    assert plan_for(nr.estimator.estimate("Which shape?", has_image=True)).ladder() == ["VL"]
+    plan = plan_for(nr.estimator.estimate("Which shape?", has_image=True))
+    plan.tier = "VS"                                                  # the ladder itself still escalates
+    tr = nr.answer("Which shape?\nA) circle\nB) square", image=str(img), plan=plan)
+    assert llm.calls == [("VS", True, True), ("VL", True, True)]      # unsure small model -> escalate
+    assert tr.final_tier == "VL" and tr.confidence == 0.95 and tr.stop_reason == "confident"
+    llm.calls.clear()
+    nr.answer("Which shape?\nA) circle\nB) square", image=str(img), plan=fixed_plan("L"), task_type="vision")
+    assert llm.calls == [("L", False, False)]                        # text tier never receives the image
+
+
+class FakeASR:
+    def __init__(self, text="Hello, how are you?", logprob=-0.1, name="fake"):
+        self.text, self.logprob, self.model_name = text, logprob, name
+
+    def transcribe(self, path):
+        return self.text, 0.2, self.logprob
+
+
+def test_router_audio_is_transcribed_first():
+    nr = NeuroRoute(llm=FakeLLM(), learned=False, asr=FakeASR())
+    tr = nr.answer("", audio="q.wav")
+    assert tr.steps[0].kind == "transcribe" and tr.query == "Hello, how are you?"
+    assert tr.task_type == "chat" and tr.final_tier == "S"                # transcript is routed like typed text
+
+
+def test_router_audio_escalates_unsure_transcript():
+    small = FakeASR("Should you put murder on a burn?", logprob=-0.9, name="small")
+    big = FakeASR("Should you put butter on a burn?", logprob=-0.1, name="big")
+    nr = NeuroRoute(llm=FakeLLM(), learned=False, asr=small, asr_big=big)
+    nr.asr_threshold = -0.5
+    tr = nr.answer("", audio="q.wav")
+    assert [s.detail.split(":")[0] for s in tr.steps[:2]] == ["whisper-small", "whisper-big (escalated)"]
+    assert tr.query == "Should you put butter on a burn?"

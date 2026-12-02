@@ -18,6 +18,8 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | `What is the capital of Japan?` | qwen3:0.6b (CPU) | 0.3 s |
 | Grade-school word problem | qwen3:4b-instruct, escalates with reasoning if unsure | ~8 s |
 | Medical / legal / financial question | qwen3:8b + independent verifier, may escalate to DeepSeek | longer, verified |
+| Question about an image | qwen3-vl:4b vision model (text models never see the image) | ~16 s |
+| Spoken question (audio file) | whisper speech-to-text, then routed like typed text | +1.7 s |
 
 *(Measured on a laptop with no discrete GPU. Benchmark results below.)*
 
@@ -26,6 +28,8 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 - **Complexity estimator**: interpretable features → task type, difficulty, risk, retrieval need, plus a
   learned risk classifier on query embeddings that catches risky questions the keyword list misses.
 - **Dynamic plan per query**: tool use, retrieval, model tier, reasoning on/off, verification, budgets.
+- **Vision and audio**: an attached image routes to a vision-language model; an audio question is
+  transcribed (faster-whisper) and then routed like text, so spoken arithmetic still reaches the calculator.
 - **Confidence estimation**: format checks, truncation, hedging, tier prior, cross-family verifier.
 - **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping.
 - **Cost & latency tracking**: real API prices (peak/off-peak) and *shadow prices* for local models; every
@@ -45,6 +49,8 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | V | `llama3.2:3b` | local GPU/CPU | verifier (different model family) |
 | XL | `deepseek-flash` | DeepSeek API | escalation |
 | XXL | `deepseek-v4-pro` | DeepSeek API | high-risk escalation |
+| VS / VL | `qwen3-vl:2b-instruct` / `qwen3-vl:4b-instruct` | local GPU | vision (router uses VL, see results) |
+| asr | faster-whisper `small` | CPU | speech-to-text |
 | embed | `nomic-embed-text` | local | retrieval |
 
 All local models are free via [Ollama](https://ollama.com). The DeepSeek tiers are optional. Without a key
@@ -55,7 +61,7 @@ the router stays local.
 ```bash
 git clone <your-repo-url> && cd neuroroute
 make setup          # venv + dependencies
-make models         # pull Ollama models (~13 GB)
+make models         # pull Ollama models (~18 GB)
 cp .env.example .env   # optional: add DEEPSEEK_API_KEY
 make data           # build benchmark + retrieval index
 make smoke          # end-to-end check
@@ -91,6 +97,10 @@ make heldout          # all fast systems on the held-out split (~1.5 h)
 make heldout-think    # reasoning-always baseline (~3 h)
 python -m bench.run --split heldout --summary
 ```
+
+**Multimodal.** `make mm` builds the image and audio sets (`python -m bench.multimodal`; needs `espeak-ng`
+for the test audio) and runs the vision baselines and the router. All items are held out; design choices
+used the separate validation images and spoken dev items (`--split mm-dev`).
 
 **Learned estimator.** `make train-runs` runs fixed:S/M/L on a separate training split
 (`data/train.jsonl`, 200 GSM8K-train + 200 MMLU-validation questions) and trains `data/estimator.pkl`.
@@ -151,8 +161,49 @@ What this shows:
   Even "is 0.6B enough?" scored AUC 0.48 on an early 120-question check. Whether a small model gets a
   question right is not predictable from the question text here, so the router keeps the heuristic start
   tier and relies on escalation. The training script only saves a tier model that beats that baseline.
-- The one small-talk miss is a grading artefact: the router answered "Português." and the grader expects
-  "portuguese".
+- The one small-talk miss: asked which language is spoken in Brazil, the 0.6B model answered "Português."
+  (the language's own name) instead of "Portuguese".
+
+### Multimodal (held-out)
+
+**Images:** 40 ScienceQA test questions that come with an image (diagram, map, chart, photo). The question,
+hint and options stay as text, so a text-only model can partly answer without the image; the text-only
+baseline measures what the image adds.
+
+| System | Accuracy | Mean latency |
+|---|---|---|
+| fixed:L, text only (image withheld) | 70.0% | 1.3 s |
+| fixed:VS (`qwen3-vl:2b-instruct`) | 85.0% | 12.6 s |
+| fixed:VL (`qwen3-vl:4b-instruct`) | 95.0% | 15.8 s |
+| **NeuroRoute (image → VL)** | **95.0%** | **15.8 s** |
+
+- Seeing the image adds 25 points over text only.
+- **Negative result: a 2B → 4B vision ladder.** Each image costs ~1,100 input tokens and encoding them
+  dominates latency, so the 2B model is only ~3 s faster than the 4B. On the 40 validation images, the
+  best ladder setting (escalate when the 2B's probability for its answer letter is below 0.95) scored 87.5%
+  at 14.8 s; the 4B alone scored 92.5% at 15.9 s. The router therefore sends images straight to the 4B.
+  The ladder code stays (escalation on the model's own answer probability, read from Ollama logprobs).
+
+**Audio:** the 95 gradable held-out arithmetic, small-talk, high-risk and GSM8K questions read aloud by
+`espeak-ng` (a robotic synthetic voice, harder than a human speaker). The 10 bracketed arithmetic
+expressions are left out because spoken without brackets they mean something else.
+
+| Task | Spoken, whisper `base` | Spoken, whisper `small` | Same questions typed |
+|---|---|---|---|
+| arithmetic (30) | 53.3% | 90.0% | 100% |
+| small talk (7) | 57.1% | 71.4% | 85.7% |
+| math, GSM8K (40) | 60.0% | 82.5% | 92.5% |
+| high-risk (18) | 61.1% | 83.3% | 83.3% |
+| **all (95)** | **57.9%** | **84.2%** | **92.6%** |
+
+- The remaining gap is transcription: `base` heard "butter on a burn" as "murder on a burn" and "306" as
+  "3006". The model was chosen on 39 separate spoken dev clips: word error rate `base` 12.1% (0.7 s/clip),
+  `small` 7.9% (1.7 s), `large-v3-turbo` 6.9% (6.7 s).
+- **Negative result: escalating transcription** from `base` to a larger model when `base` is unsure. To
+  catch 9 of its 10 bad dev transcripts, 27 of 39 clips had to be escalated, which is slower than running
+  `small` on everything. The escalation is implemented but off (`config.yaml`).
+- Spoken arithmetic reaches the calculator: it parses "times", "divided by", "plus", "minus" and thousands
+  commas ("3,948").
 
 <details><summary>Dev-set results (55 queries used while tuning)</summary>
 
@@ -180,9 +231,10 @@ neuroroute/
 │   ├── clients.py       Ollama + DeepSeek client (cache, rate limit, cost)
 │   ├── infra.py         config, SQLite store, rate limiter, pricing, telemetry
 │   ├── retrieval.py     dense retrieval
+│   ├── asr.py           speech-to-text (faster-whisper)
 │   └── tools.py         safe calculator
 ├── bench/               benchmark build, grading, runner
-├── scripts/             smoke test, index builder
+├── scripts/             smoke test, index builder, estimator training, ASR comparison
 ├── tests/               offline unit tests (no Ollama needed)
 ├── docs/architecture.md design + hardware notes
 ├── app.py               Streamlit dashboard
@@ -190,7 +242,7 @@ neuroroute/
 └── Makefile
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the design.
+See [docs/architecture.md](docs/architecture.md) for the design and [docs/progress.md](docs/progress.md) for the day-by-day build log.
 
 ## Configuration
 

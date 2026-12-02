@@ -14,6 +14,7 @@ from .infra import ROOT
 from .tools import extract_expression
 
 TIER_LADDER = ["S", "M", "L", "XL", "XXL"]
+VISION_LADDER = ["VS", "VL"]           # image inputs: small -> large vision-language model
 
 RISK_WORDS = re.compile(r"\b(dose|dosage|mg|medic\w*|drug\w*|pill\w*|symptom\w*|diagnos\w*|pregnan\w*|overdose|"
                         r"blood|donor|transfusion|body temperature|fever|vaccin\w*|poison\w*|toxic|bleach|ammonia|"
@@ -58,9 +59,11 @@ def features(q: str, has_context: bool = False) -> dict:
 
 
 class HeuristicEstimator:
-    def estimate(self, q: str, has_context: bool = False) -> Estimate:
+    def estimate(self, q: str, has_context: bool = False, has_image: bool = False) -> Estimate:
         f = features(q, has_context)
         risk = f["risk_words"] > 0
+        if has_image:
+            return Estimate("vision", 0.5, False, False, "VS", f)
         if f["pure_arith"]:
             return Estimate("arithmetic", 0.0, False, False, "S", f)
         if f["chat"] and f["n_words"] < 12:
@@ -100,10 +103,10 @@ class LearnedEstimator(HeuristicEstimator):
         self.models = pickle.loads(self.PATH.read_bytes()) if self.PATH.exists() else {}
         self.embed = embed   # texts -> vectors
 
-    def estimate(self, q: str, has_context: bool = False) -> Estimate:
-        est = super().estimate(q, has_context)
+    def estimate(self, q: str, has_context: bool = False, has_image: bool = False) -> Estimate:
+        est = super().estimate(q, has_context, has_image)
         tier, risk = self.models.get("tier"), self.models.get("risk")
-        if est.task_type in ("arithmetic", "chat") or not self.embed or (tier is None and risk is None):
+        if est.task_type in ("arithmetic", "chat", "vision") or not self.embed or (tier is None and risk is None):
             return est
         x = self.embed([EMBED_PREFIX + q])
         if tier is not None:

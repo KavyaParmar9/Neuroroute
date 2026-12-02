@@ -1,5 +1,6 @@
 """NeuroRoute demo dashboard:  streamlit run app.py"""
 import json
+import tempfile
 
 import pandas as pd
 import plotly.express as px
@@ -23,11 +24,25 @@ with tab_live:
     allow_cloud = st.toggle("Allow cloud escalation (DeepSeek)", value=False)
     q = st.text_area("Query", "A shop sells pens at 12 rupees each. Ravi buys 7 pens and pays with a 100 rupee "
                               "note. How much change does he get?")
-    if st.button("Route & answer", type="primary") and q.strip():
+    up_img, up_audio = st.columns(2)
+    img = up_img.file_uploader("Image (optional): routes to the vision models", type=["png", "jpg", "jpeg"])
+    aud = up_audio.file_uploader("Audio question (optional): transcribed first", type=["wav", "mp3", "m4a"])
+
+    def _save(f):
+        if f is None:
+            return None
+        with tempfile.NamedTemporaryFile(delete=False, suffix="." + f.name.rsplit(".", 1)[-1]) as tmp:
+            tmp.write(f.getvalue())
+        return tmp.name
+
+    if st.button("Route & answer", type="primary") and (q.strip() or aud):
         nr = router(allow_cloud)
-        est = nr.estimator.estimate(q)
+        media = {"image": _save(img), "audio": _save(aud)}
+        if media["audio"]:
+            q = ""                          # the spoken question replaces the typed one
         with st.spinner("running..."):
-            tr = nr.answer(q)
+            tr = nr.answer(q, **media)
+        est = nr.estimator.estimate(tr.query, has_image=bool(img))
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Final tier", tr.final_tier)
         c2.metric("Latency", f"{tr.latency_s:.2f} s")

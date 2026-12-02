@@ -15,13 +15,17 @@ def format_ok(task_type: str, answer: str) -> bool:
         return False
     if task_type == "mcq":
         return bool(re.search(r"\b[A-D]\b", answer))
+    if task_type == "vision":                   # ScienceQA: 2-5 options
+        return bool(re.search(r"\b[A-E]\b", answer))
     if task_type in ("math", "arithmetic"):
         return bool(re.search(r"-?\d", answer))
     return True
 
 
-def heuristic_confidence(task_type: str, answer: str, truncated: bool, tier: str) -> float:
-    score = {"S": 0.55, "M": 0.7, "L": 0.8, "XL": 0.88, "XXL": 0.92}.get(tier, 0.6)
+def heuristic_confidence(task_type: str, answer: str, truncated: bool, tier: str,
+                         answer_prob: float | None = None) -> float:
+    """Tier prior, or the model's own probability for its answer token when available (answer_prob)."""
+    score = answer_prob if answer_prob is not None else {"S": 0.55, "M": 0.7, "L": 0.8, "XL": 0.88, "XXL": 0.92}.get(tier, 0.6)
     if not format_ok(task_type, answer):
         score -= 0.4
     if truncated:

@@ -31,7 +31,8 @@ flowchart LR
 | `neuroroute/clients.py` | One `call()` for Ollama and DeepSeek: disk cache, rate limiting, cost accounting, telemetry. |
 | `neuroroute/infra.py` | Config/.env, SQLite store (cache + usage), rate limiter with daily and spend caps, peak/off-peak pricing, CPU temperature. |
 | `neuroroute/retrieval.py` | Dense retrieval over the local corpus (cosine, numpy). |
-| `neuroroute/tools.py` | Safe AST-based calculator. |
+| `neuroroute/tools.py` | Safe AST-based calculator; also parses spoken operators ("times", "divided by"). |
+| `neuroroute/asr.py` | Speech-to-text (faster-whisper `small`, CPU int8). Audio is transcribed before estimation. |
 | `bench/` | Benchmark construction, grading, runner, summary. |
 
 ## Cost model

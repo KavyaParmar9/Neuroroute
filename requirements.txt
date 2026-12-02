@@ -6,3 +6,5 @@ scikit-learn
 streamlit
 plotly
 datasets
+faster-whisper
+av<19            # faster-whisper 1.2.1 passes an argument PyAV 19 removed

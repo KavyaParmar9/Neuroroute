@@ -40,6 +40,9 @@ def is_correct(item: dict, answer: str) -> bool | None:
     if t == "mcq":
         m = re.search(r"\b([A-D])\b", answer.strip())
         return bool(m) and m.group(1) == gold[0]
+    if t == "vision":                                      # ScienceQA: 2-5 options
+        m = re.search(r"\b([A-E])\b", answer.strip())
+        return bool(m) and m.group(1) == gold[0]
     pred = _norm(answer)
     if {_norm(g) for g in gold} <= {"yes", "no"}:          # yes/no: the first yes/no word is the verdict
         m = re.search(r"\b(yes|no)\b", pred)

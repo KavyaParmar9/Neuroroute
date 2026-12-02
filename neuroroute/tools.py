@@ -10,6 +10,8 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, as
         ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 # "what is 17*23", "calculate (12+5)/3", "17 x 23 = ?"
+# spoken / transcribed forms: "17 times 23", "100 divided by 4" -> operators (only between numbers)
+_WORD_OPS = [(r"times|multiplied by", "*"), (r"divided by|over", "/"), (r"plus", "+"), (r"minus", "-")]
 _EXPR = re.compile(r"^[\s\w,?:]*?([-+*/%^().\d\sx×÷]+?)[\s=?]*$", re.IGNORECASE)
 
 
@@ -28,6 +30,9 @@ def _eval(node):
 
 def extract_expression(text: str) -> str | None:
     """Return an arithmetic expression if the query is *purely* arithmetic, else None."""
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)          # thousands separators: "3,948" -> "3948"
+    for words, op in _WORD_OPS:
+        text = re.sub(rf"(?<=\d)\s+(?:{words})\s+(?=\d)", f" {op} ", text, flags=re.IGNORECASE)
     m = _EXPR.match(text.strip())
     if not m:
         return None

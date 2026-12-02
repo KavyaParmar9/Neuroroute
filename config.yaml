@@ -50,6 +50,20 @@ tiers:
     supports_think: false
     price_in: 0.03
     price_out: 0.06
+  VS:                     # vision, small (image inputs only)
+    provider: ollama
+    model: "qwen3-vl:2b-instruct"   # default qwen3-vl tags are thinking-only and ignore think=false
+    num_gpu: 99           # measured: 2x faster than CPU with an image
+    supports_think: false
+    price_in: 0.03
+    price_out: 0.10
+  VL:                     # vision, large
+    provider: ollama
+    model: "qwen3-vl:4b-instruct"
+    num_gpu: 99
+    supports_think: false
+    price_in: 0.05
+    price_out: 0.15
   XL:
     provider: deepseek
     model: deepseek-flash
@@ -67,6 +81,13 @@ tiers:
 
 embedding:
   model: nomic-embed-text
+
+asr:
+  # faster-whisper on CPU, int8. Measured on the 39 spoken dev clips (scripts/compare_asr.py):
+  #   base WER 0.121 / 0.7 s, small 0.079 / 1.7 s, large-v3-turbo 0.069 / 6.7 s.
+  # Escalating base -> larger is off: base's confidence needs 27/39 clips escalated to catch 9/10 bad ones,
+  # which is slower than running small on everything. Set escalate_model / escalate_below to enable it.
+  model: small
 
 retrieval:
   # use retrieved passages only if the best cosine score clears this bar.

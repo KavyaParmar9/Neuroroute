@@ -9,6 +9,7 @@ Examples:
   python -m bench.run --split heldout --system router             # held-out set (items 11+ of each type)
   python -m bench.run --split heldout --summary
   python -m bench.run --split heldout --system router:learned     # router with the trained estimator
+  python -m bench.run --split mm --system router                  # images + spoken questions
 """
 from __future__ import annotations
 
@@ -20,12 +21,14 @@ import pandas as pd
 
 from bench.datasets import DEV_PER_TYPE, TRAIN, load
 from bench.grade import is_correct
+from bench.multimodal import MM, MM_DEV
 from neuroroute.infra import ROOT
 from neuroroute.planner import fixed_plan
 from neuroroute.router import NeuroRoute
 
 RUNS = ROOT / "data" / "runs"
-TASK_TYPE = {"arithmetic": "arithmetic", "chat": "chat", "math": "math", "mcq": "mcq", "rag": "rag", "risk": None}
+TASK_TYPE = {"arithmetic": "arithmetic", "chat": "chat", "math": "math", "mcq": "mcq", "rag": "rag", "risk": None,
+             "vision": "vision"}
 
 
 def parse_system(s: str):
@@ -46,6 +49,8 @@ def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud:
         items = load(types, per_type or DEV_PER_TYPE)
     elif split == "train":
         items = load(types, per_type, path=TRAIN)
+    elif split in ("mm", "mm-dev"):
+        items = load(types, per_type, path=MM if split == "mm" else MM_DEV)
     else:
         items = load(types, per_type, offset=DEV_PER_TYPE)
     out_dir = runs_dir(split)
@@ -58,8 +63,11 @@ def run(system: str, per_type: int | None, types: list[str] | None, allow_cloud:
             if item["id"] in done:
                 continue
             plan = parse_system(system)
-            tr = nr.answer(item["question"], plan=plan, task_type=TASK_TYPE[item["type"]], tag=system)
-            row = {"id": item["id"], "type": item["type"], "system": system, "correct": is_correct(item, tr.answer),
+            task = item.get("task", item["type"])          # spoken items keep the type of the typed original
+            media = {k: str(ROOT / item[k]) for k in ("image", "audio") if k in item}
+            tr = nr.answer(item["question"], plan=plan, task_type=TASK_TYPE[task], tag=system, **media)
+            correct = is_correct({**item, "type": task}, tr.answer)
+            row = {"id": item["id"], "type": item["type"], "system": system, "correct": correct,
                    "latency_s": tr.latency_s, "cost_usd": tr.cost_usd, "confidence": tr.confidence,
                    "final_tier": tr.final_tier, "n_steps": len(tr.steps), "stop": tr.stop_reason,
                    "answer": tr.answer}
@@ -95,9 +103,10 @@ if __name__ == "__main__":
     ap.add_argument("--types", nargs="*", default=None)
     ap.add_argument("--no-cloud", action="store_true", help="router may not escalate to DeepSeek")
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--split", default="dev", choices=["dev", "heldout", "train"],
+    ap.add_argument("--split", default="dev", choices=["dev", "heldout", "train", "mm", "mm-dev"],
                     help="dev = items 1-10 per type (used while tuning); heldout = items 11+ (never tuned on); "
-                         "train = estimator training items (data/train.jsonl)")
+                         "train = estimator training items (data/train.jsonl); "
+                         "mm = multimodal held-out (images + audio); mm-dev = ScienceQA validation images")
     a = ap.parse_args()
     pd.set_option("display.width", 160)
     print((summary(a.split) if a.summary else run(a.system, a.per_type, a.types, not a.no_cloud, a.split)).to_string())

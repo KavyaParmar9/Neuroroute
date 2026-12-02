@@ -1,12 +1,16 @@
 """NeuroRoute: estimate -> plan -> execute -> confidence check -> escalate / stop."""
 from __future__ import annotations
 
+import base64
+import math
 import re
 import time
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
+from .asr import ASR
 from .clients import LLM, CallResult
-from .complexity import TIER_LADDER, HeuristicEstimator, LearnedEstimator
+from .complexity import TIER_LADDER, VISION_LADDER, HeuristicEstimator, LearnedEstimator
 from .confidence import VERIFY_PROMPT, combine, heuristic_confidence, parse_verdict
 from .infra import BudgetExceeded
 from .planner import Plan, plan_for
@@ -18,6 +22,7 @@ SYSTEM = {
     "mcq": "Answer the multiple-choice question. Reply with the letter of the correct option only.",
     "rag": "Answer using the provided context. Reply with a short answer phrase only.",
     "chat": "You are a friendly assistant. Reply briefly.",
+    "vision": "Answer the multiple-choice question. Reply with the letter of the correct option only.",
 }
 DEFAULT_SYSTEM = "Answer accurately and concisely."
 
@@ -38,19 +43,19 @@ def answer_key(task_type: str, text: str) -> str | None:
         except ValueError:
             return None
         return str(int(v)) if v.is_integer() else str(round(v, 6))
-    if task_type == "mcq":
-        m = re.search(r"\b([A-D])\b", text.strip())
+    if task_type in ("mcq", "vision"):
+        m = re.search(r"\b([A-D])\b" if task_type == "mcq" else r"\b([A-E])\b", text.strip())
         return m.group(1) if m else None
     t = " ".join(text.lower().split())
     return t if 0 < len(t) <= 80 else None      # only short answers are comparable
 
 
-ANSWER_TOKENS = {"mcq": 32, "rag": 64, "chat": 64, "general": 256, "code": 512, "math": 768}
+ANSWER_TOKENS = {"mcq": 32, "vision": 32, "rag": 64, "chat": 64, "general": 256, "code": 512, "math": 768}
 
 
 @dataclass
 class Step:
-    kind: str                 # tool | retrieve | generate | verify
+    kind: str                 # transcribe | tool | retrieve | generate | verify
     tier: str = ""
     latency_s: float = 0.0
     cost_usd: float = 0.0
@@ -84,8 +89,15 @@ class Trace:
 
 
 class NeuroRoute:
-    def __init__(self, llm: LLM | None = None, learned: bool = True, allow_cloud: bool = True):
+    def __init__(self, llm: LLM | None = None, learned: bool = True, allow_cloud: bool = True,
+                 asr=None, asr_big=None):
         self.llm = llm or LLM()
+        acfg = getattr(self.llm, "cfg", {}).get("asr", {})
+        self.asr = asr or ASR(acfg.get("model", "base"))
+        # transcription escalates to a larger whisper when the small one is unsure (avg log-prob below the bar)
+        big = acfg.get("escalate_model")
+        self.asr_big = asr_big or (ASR(big) if big else None)
+        self.asr_threshold = acfg.get("escalate_below", -math.inf)
         self.estimator = LearnedEstimator(embed=self.llm.embed) if learned else HeuristicEstimator()
         self.retriever = Retriever(self.llm)
         self.allow_cloud = allow_cloud
@@ -94,12 +106,24 @@ class NeuroRoute:
         self.rag_min_tier = rcfg.get("min_tier", "L")
 
     def answer(self, query: str, context: str | None = None, plan: Plan | None = None,
-               task_type: str | None = None, tag: str = "") -> Trace:
-        est = self.estimator.estimate(query, has_context=bool(context))
+               task_type: str | None = None, tag: str = "", image: str | None = None,
+               audio: str | None = None) -> Trace:
+        """image / audio: file paths. Audio is transcribed first; an image routes to the vision ladder."""
+        pre: list[Step] = []
+        if audio:
+            text, secs, lp = self.asr.transcribe(audio)
+            pre.append(Step("transcribe", "asr", latency_s=secs, confidence=math.exp(lp),
+                            detail=f"whisper-{self.asr.model_name}: {text[:80]}"))
+            if self.asr_big and lp < self.asr_threshold:
+                text, secs, lp = self.asr_big.transcribe(audio)
+                pre.append(Step("transcribe", "asr", latency_s=secs, confidence=math.exp(lp),
+                                detail=f"whisper-{self.asr_big.model_name} (escalated): {text[:80]}"))
+            query = f"{query} {text}".strip()
+        est = self.estimator.estimate(query, has_context=bool(context), has_image=bool(image))
         if task_type:                       # benchmark knows the task type; router still decides compute
             est.task_type = task_type
         plan = plan or plan_for(est, self.allow_cloud)
-        tr = Trace(query, est.task_type, asdict(plan))
+        tr = Trace(query, est.task_type, asdict(plan), steps=pre)
 
         # 1) tool path
         if plan.tool == "calculator" and (expr := extract_expression(query)):
@@ -113,7 +137,8 @@ class NeuroRoute:
                 tr.steps.append(Step("tool", detail=f"failed: {e}"))
 
         # 2) retrieval: forced by the plan, or decided by a cheap probe (~70 ms) when the router is in charge
-        probe = plan.label == "router" and not plan.retrieve and est.task_type not in ("arithmetic", "chat", "math")
+        probe = (plan.label == "router" and not plan.retrieve and not image
+                 and est.task_type not in ("arithmetic", "chat", "math"))
         if (plan.retrieve or probe) and not context:
             t0 = time.perf_counter()
             hits = self.retriever.search(query, k=3)
@@ -137,19 +162,23 @@ class NeuroRoute:
         user = f"Context:\n{context}\n\nQuestion: {query}" if (context and plan.retrieve) else query
         messages = [{"role": "system", "content": SYSTEM.get(est.task_type, DEFAULT_SYSTEM)},
                     {"role": "user", "content": user}]
+        # the image goes only to vision tiers; a text tier on the same item is the text-only baseline
+        img_b64 = base64.b64encode(Path(image).read_bytes()).decode() if image else None
 
         # 3) generate -> check -> escalate. Reasoning is its own escalation step (L -> L+think), because
         #    on this hardware 8B+think costs ~10x 8B without it and is rarely needed.
         steps = self._escalation_steps(plan, est)
         seen: dict[str, str] = {}               # normalized answer -> tier that produced it
         for i, (tier, think) in enumerate(steps):
+            vision = tier in VISION_LADDER
+            msgs = messages if not (vision and img_b64) else [messages[0], {**messages[1], "images": [img_b64]}]
             try:
-                res = self.llm.call(tier, messages, think=think, tag=tag,
+                res = self.llm.call(tier, msgs, think=think, tag=tag, logprobs=vision,
                                     max_tokens=ANSWER_TOKENS.get(est.task_type, 256))
             except BudgetExceeded as e:
                 tr.stop_reason = f"budget: {e}"
                 break
-            conf = heuristic_confidence(est.task_type, res.text, res.truncated, tier)
+            conf = heuristic_confidence(est.task_type, res.text, res.truncated, tier, res.extra.get("answer_prob"))
             key = None if res.truncated else answer_key(est.task_type, res.text)
             agreed = key is not None and key in seen
             if agreed:                          # two different models reached the same answer
@@ -192,7 +221,7 @@ class NeuroRoute:
             elif tier == "L" and wants_reasoning:
                 steps += [("L", False), ("L", True)]
             else:
-                steps.append((tier, wants_reasoning and TIER_LADDER.index(tier) >= TIER_LADDER.index("XL")))
+                steps.append((tier, wants_reasoning and tier in ("XL", "XXL")))
         return steps
 
     def _verify(self, query: str, answer: str, conf: float, tr: Trace, tag: str) -> float:

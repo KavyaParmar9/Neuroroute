@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .complexity import TIER_LADDER, Estimate
+from .complexity import TIER_LADDER, VISION_LADDER, Estimate
 
 
 @dataclass
@@ -21,8 +21,9 @@ class Plan:
     notes: list[str] = field(default_factory=list)
 
     def ladder(self) -> list[str]:
-        i, j = TIER_LADDER.index(self.tier), TIER_LADDER.index(self.max_tier)
-        return TIER_LADDER[i:j + 1]
+        ladder = VISION_LADDER if self.tier in VISION_LADDER else TIER_LADDER
+        i, j = ladder.index(self.tier), ladder.index(self.max_tier)
+        return ladder[i:j + 1]
 
 
 def plan_for(est: Estimate, allow_cloud: bool = True) -> Plan:
@@ -31,6 +32,12 @@ def plan_for(est: Estimate, allow_cloud: bool = True) -> Plan:
         p.max_tier = "L"
     if est.task_type == "arithmetic":
         p.tool, p.notes = "calculator", ["pure arithmetic -> calculator, no model"]
+        return p
+    if est.task_type == "vision":
+        # measured (ScienceQA validation): image encoding dominates, so 2B is only ~3 s faster than 4B;
+        # a 2B -> 4B ladder lost to 4B alone (87.5% / 14.8 s vs 92.5% / 15.9 s)
+        p.tier, p.max_tier = "VL", "VL"
+        p.notes.append("image input -> vision model")
         return p
     if est.task_type == "chat":
         p.max_tier, p.budget_s = "S", 5
