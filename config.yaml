@@ -21,6 +21,14 @@ providers:
     rpm: 30               # free plan, per model; also 1K requests and 200K tokens per day per model
     daily: 1800           # our cap on API calls per day (both models together)
     timeout_s: 120
+  gemini:                 # OpenAI-compatible endpoint of the Gemini API (AI Studio key, free plan)
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+    free: true
+    supports_seed: false  # the Gemini API rejects "seed"
+    rpm: 8                # conservative; the per-minute free limit is not published per model
+    daily: 480            # free plan: 500 requests per day per project per model (measured Dec 3)
+    timeout_s: 120
 
 tiers:
   S:
@@ -69,6 +77,7 @@ tiers:
   XL:                     # gpt-oss always reasons; think picks the effort level
     provider: groq
     model: openai/gpt-oss-20b
+    backup: G               # if Groq fails: Gemini, then the local ladder
     supports_think: true
     reasoning_effort: [low, high]   # [think off, think on]
     think_max_tokens: 4096   # reasoning tokens count toward max_tokens, so budget them even when off
@@ -77,11 +86,21 @@ tiers:
   XXL:
     provider: groq
     model: openai/gpt-oss-120b
+    backup: G
     supports_think: true
     reasoning_effort: [low, high]   # [think off, think on]
     think_max_tokens: 4096
     price_in: 0.15
     price_out: 0.60
+  G:                      # second cloud provider (Gemini); also a reasoning model
+    provider: gemini
+    model: gemini-3.5-flash-lite    # gemini-3.5-flash was overloaded (503s, 73 s per call) on Dec 3
+    backup: XL              # if Gemini fails: Groq, then the local ladder
+    supports_think: true
+    reasoning_effort: [low, high]   # [think off, think on]
+    think_max_tokens: 4096
+    price_in: 0.30          # Gemini API list price, Dec 2026; $0 spent on the free plan
+    price_out: 2.50
 
 embedding:
   model: nomic-embed-text

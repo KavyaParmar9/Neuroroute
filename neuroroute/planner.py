@@ -5,11 +5,12 @@ from dataclasses import dataclass, field
 
 from .complexity import TIER_LADDER, VISION_LADDER, Estimate
 
-CLOUD_TIERS = ("XL", "XXL")
+CLOUD_TIERS = ("XL", "G", "XXL")
 # Quality-first start tiers when the cloud is allowed. Measured Dec 2 (docs/progress.md): on this laptop the
 # Groq tiers answer as fast as the local ones and far more accurately (train MCQ: 120B 92% vs local 4B 64%;
 # train math: 20B 94.5% vs local 8B 91.5% at 2 s vs 17.5 s). The local ladder is the offline fallback.
-CLOUD_START = {"mcq": "XXL"}            # high-risk -> XXL too; everything else -> XL
+# Dec 3, train math: gemini-3.5-flash-lite 97% vs gpt-oss-20b 94.5% / gpt-oss-120b 94% at the same latency.
+CLOUD_START = {"mcq": "XXL", "math": "G"}   # high-risk -> XXL too; everything else -> XL
 
 
 @dataclass

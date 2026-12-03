@@ -7,6 +7,8 @@ builds a per-query execution plan, choosing which model to run, whether to reaso
 verify, and how much latency/cost budget to spend. It then checks its confidence and escalates or stops.
 
 > Built for **SpectoV National Hackathon 2026 (SNH'26)**, AI track, challenge **SNH-AI-02 · NeuroRoute**.
+>
+> **Website with results and recorded routing traces: <https://neuroroute-opal.vercel.app/>**
 
 ```
 Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute ─► Confidence check ─► Escalate │ Stop

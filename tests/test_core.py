@@ -69,7 +69,8 @@ def test_planner():
     local = plan_for(risky, allow_cloud=False)
     assert local.verify and local.max_tier == "L"
     assert plan_for(est.estimate("Which is correct?\nA) x\nB) y\nC) z\nD) w")).tier == "XXL"
-    assert plan_for(est.estimate("Ravi buys 7 pens at 12 rupees each. How much does he pay in total?")).tier == "XL"
+    assert plan_for(est.estimate("Ravi buys 7 pens at 12 rupees each. How much does he pay in total?")).tier == "G"
+    assert plan_for(est.estimate("Who wrote the Federalist Papers?")).tier == "XL"
     assert plan_for(est.estimate("Hi! How are you?")).max_tier == "S"    # small talk stays local
     f = fixed_plan("L", think=True, retrieve=True)
     assert f.ladder() == ["L"] and f.label == "fixed:L+think+rag"
@@ -271,9 +272,9 @@ class CloudDownLLM(FakeLLM):
     """Cloud tiers fail (quota / network) -> router falls back to the local ladder."""
 
     def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
-        if tier in ("XL", "XXL"):
+        if tier in ("XL", "G", "XXL"):
             self.calls.append((tier, think))
-            raise BudgetExceeded("groq: daily call cap reached")
+            raise BudgetExceeded("daily call cap reached")
         return super().call(tier, messages, think, max_tokens, use_cache, tag, logprobs)
 
 
@@ -281,5 +282,28 @@ def test_router_cloud_failure_falls_back_to_local():
     llm = CloudDownLLM()
     tr = NeuroRoute(llm=llm, learned=False, allow_cloud=True).answer(
         "Ravi buys 7 pens at 12 rupees each. How much does he pay in total?", task_type="math")
-    assert llm.calls[0] == ("XL", False) and llm.calls[1][0] == "M"
+    assert llm.calls[0] == ("G", False) and llm.calls[1][0] == "M"
     assert tr.answer == "Answer: 16" and tr.final_tier == "M" and "fallback" in tr.plan
+
+
+class GroqDownLLM(FakeLLM):
+    """Groq fails, Gemini works -> the Groq tier's configured backup (G) answers before any local model."""
+
+    def __init__(self):
+        super().__init__()
+        self.cfg = {"tiers": {"XL": {"provider": "groq", "backup": "G"}, "XXL": {"provider": "groq", "backup": "G"},
+                              "G": {"provider": "gemini", "backup": "XL"}}}
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
+        self.calls.append((tier, think))
+        if tier in ("XL", "XXL"):
+            raise BudgetExceeded("groq: daily call cap reached")
+        return CallResult(tier=tier, model=f"fake-{tier}", text="B", tokens_in=10, tokens_out=5)
+
+
+def test_router_cloud_failure_uses_other_provider_first():
+    llm = GroqDownLLM()
+    tr = NeuroRoute(llm=llm, learned=False, allow_cloud=True).answer(
+        "Which is correct?\nA) x\nB) y\nC) z\nD) w", task_type="mcq")
+    assert llm.calls == [("XXL", False), ("G", False)]
+    assert tr.final_tier == "G" and tr.answer == "B" and "-> G" in tr.steps[-2].detail

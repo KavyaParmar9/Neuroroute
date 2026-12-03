@@ -122,16 +122,19 @@ class LLM:
         key = os.environ.get(p["api_key_env"])
         if not key:
             raise BudgetExceeded(f"{p['api_key_env']} not set (put it in .env)")
-        body = {"model": t["model"], "messages": messages, "max_tokens": max_tokens, **self.cfg.get("sampling", {})}
+        sampling = dict(self.cfg.get("sampling", {}))
+        if not p.get("supports_seed", True):
+            sampling.pop("seed", None)
+        body = {"model": t["model"], "messages": messages, "max_tokens": max_tokens, **sampling}
         if effort := t.get("reasoning_effort"):
             body["reasoning_effort"] = effort[bool(think)]
         t0 = time.perf_counter()
-        for attempt in range(6):
+        for attempt in range(8):            # per-minute token limits: back off up to ~1 min per try
             r = self.http.post(f"{p['base_url']}/chat/completions", json=body, timeout=p.get("timeout_s", 120),
                                headers={"Authorization": f"Bearer {key}"})
             if r.status_code != 429 and r.status_code < 500:
                 break
-            time.sleep(min(60.0, float(r.headers.get("retry-after", 2 ** attempt))))
+            time.sleep(min(60.0, max(2.0 ** attempt, float(r.headers.get("retry-after", 0)))))
         r.raise_for_status()
         d = r.json()
         choice, usage = d["choices"][0], d.get("usage", {})

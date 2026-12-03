@@ -146,6 +146,48 @@ unchanged by the new code; 34 tests pass.
 
 **Next (Day 3):** fixed:XL / fixed:XXL held-out baselines (needs fresh quota); reasoning-length confidence
 for the cloud tiers (threshold from train, XL → XXL escalation), then one held-out check; a reading prompt
-asking for the exact span, tuned on non-held-out SQuAD; Gemini as a second cloud provider; dashboard; demo
-video. (DeepSeek / Groq / Orca) using the letter-probability
-trigger; confidence calibration; accuracy-vs-cost curve; dashboard; demo video.
+asking for the exact span, tuned on non-held-out SQuAD; Gemini as a second cloud provider; demo video.
+
+## Day 3 · Dec 3
+
+
+**Fixed cloud baselines (held-out, 185)**
+
+| System | Accuracy | Mean latency | Shadow $/1k |
+|---|---|---|---|
+| Fixed gpt-oss-20b | 75.1% | 1.11 s | 0.036 |
+| Fixed gpt-oss-120b | 74.6% | 1.31 s | 0.068 |
+| Fixed gpt-oss-120b + retrieval always | 88.6% | 4.84 s | 0.149 |
+| NeuroRoute (cloud allowed) | 89.2% | 1.07 s | 0.059 |
+
+- Against the single cloud models the router wins on reading (31/40 vs 9-10/40: no retrieval) and arithmetic
+  (calculator 40/40 vs 33-36/40); math, MCQ and high-risk tie.
+- Against the strongest fixed pipeline (120B + retrieval always) accuracy is the same (one question apart),
+  at 4.5x lower latency and 2.5x lower cost.
+- Observation only (held-out, not acted on): always retrieving lifted the 120B on MCQ from 32/40 to 35/40.
+
+**Cloud escalation tests (train split)**
+- Offline (cached answers, no quota): escalating XL → XXL when XL reasons long does not help math (both models
+  ~94% and wrong on the same questions; oracle 96%). For MCQ, XL with escalation reaches 90.5% with half the
+  calls on the 120B; starting on the 120B gives 92%, so quality-first keeps MCQ on the 120B.
+- High reasoning effort on the longest-reasoning quarter (120B): MCQ fixed 6, broke 3 (net +3 of 49, about
+  +1.5 points overall) at 31.5 s per escalated question; math 13 done, 11 vs 12 right. Not adopted: it costs
+  a 30x latency jump for ~1.5 points. Reasoning length stays a confidence signal, not an escalation trigger.
+- Groq per-minute token limits stalled the high-effort calls; the client now backs off longer (8 tries, up to
+  60 s, honouring retry-after). The 120B then hit its 200K tokens/day limit (rolling window).
+
+**Gemini as a second cloud provider**
+- Both Gemini keys work (free plan). `gemini-3.5-flash` was overloaded (503 "high demand", 73 s for one call);
+  `gemini-pro-latest` needs billing; `gemini-2.5-flash` is closed to new users. `gemini-3.5-flash-lite`
+  answers in ~1 s. The Gemini API rejects `seed`, so the client drops it per provider.
+- Train split, gemini-3.5-flash-lite: math 97.0% (gpt-oss-20b 94.5%, 120B 94.0%), MCQ 89.5% (20B 86%,
+  120B 92%), 1.1 s.
+- Routing change: math now starts on Gemini (tier G); MCQ and high-risk stay on the 120B. Cross-provider
+  failover: each cloud tier has a `backup` on the other provider (XL/XXL → G, G → XL); only when both
+  providers fail does the query fall back to the local ladder. Tested (35 tests).
+
+**Reading prompt (SQuAD train, gold passage given, 49 questions)**
+- Current prompt vs "reply with the shortest exact phrase copied from the context": gpt-oss-20b 32 → 43/49,
+  gemini-3.5-flash-lite 39 → 40/49. gpt-oss paraphrases; asking for the exact span fixes most of it.
+  Still to check on the 120B (the router's reader) once its daily quota frees up.
+- Gemini free plan: 500 requests per day per project per model (hit after ~500 calls). Our cap is now 480.

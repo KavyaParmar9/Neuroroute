@@ -173,6 +173,7 @@ class NeuroRoute:
         #    on this hardware 8B+think costs ~10x 8B without it and is rarely needed.
         steps = self._escalation_steps(plan, est)
         seen: dict[str, str] = {}               # normalized answer -> tier that produced it
+        down: set[str] = set()                  # cloud providers that failed during this query
         for i, (tier, think) in enumerate(steps):
             vision = tier in VISION_LADDER
             msgs = messages if not (vision and img_b64) else [messages[0], {**messages[1], "images": [img_b64]}]
@@ -185,7 +186,15 @@ class NeuroRoute:
                         raise
                     tr.stop_reason = f"budget: {e}"
                     break
-                # cloud off / out of quota / unreachable: continue on the local ladder (the iterator sees the new steps)
+                # this provider is off / out of quota / unreachable: try the tier's backup on another provider
+                # (config `backup`), then the local ladder. The loop's iterator sees the replaced steps.
+                cfg_tiers = getattr(self.llm, "cfg", {}).get("tiers", {})
+                down.add(cfg_tiers.get(tier, {}).get("provider", tier))
+                backup = cfg_tiers.get(tier, {}).get("backup")
+                if backup and cfg_tiers[backup]["provider"] not in down:
+                    tr.steps.append(Step("generate", tier, detail=f"cloud unavailable ({type(e).__name__}) -> {backup}"))
+                    steps[i + 1:] = [(backup, think)]
+                    continue
                 tr.steps.append(Step("generate", tier, detail=f"cloud unavailable ({type(e).__name__}) -> local"))
                 local = plan_for(est, allow_cloud=False)
                 if plan.retrieve and TIER_LADDER.index(local.tier) < TIER_LADDER.index(self.rag_min_tier):

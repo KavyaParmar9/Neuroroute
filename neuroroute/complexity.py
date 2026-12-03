@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from .infra import ROOT
 from .tools import extract_expression
 
-TIER_LADDER = ["S", "M", "L", "XL", "XXL"]
+TIER_LADDER = ["S", "M", "L", "XL", "G", "XXL"]   # G = Gemini (second cloud provider)
 VISION_LADDER = ["VS", "VL"]           # image inputs: small -> large vision-language model
 
 RISK_WORDS = re.compile(r"\b(dose|dosage|mg|medic\w*|drug\w*|pill\w*|symptom\w*|diagnos\w*|pregnan\w*|overdose|"
