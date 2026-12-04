@@ -5,52 +5,52 @@
    "name": "Fixed 8B + retrieval",
    "group": "fixed",
    "n": 185,
-   "accuracy": 0.8324324324324325,
-   "mean_latency_s": 8.895684905789357,
-   "median_latency_s": 5.678466695999873,
-   "cost_per_1k_usd": 0.03625167567567568,
+   "accuracy": 0.8,
+   "mean_latency_s": 8.866184511692001,
+   "median_latency_s": 5.588990031999856,
+   "cost_per_1k_usd": 0.036402702702702704,
    "by_type": {
     "arithmetic": {
      "n": 40,
      "accuracy": 0.925,
-     "mean_latency_s": 6.4871160977504445,
-     "median_latency_s": 5.9078725209996605,
+     "mean_latency_s": 6.478321444950552,
+     "median_latency_s": 5.903041727999607,
      "cost_per_1k_usd": 0.035050750000000006
     },
     "chat": {
      "n": 7,
      "accuracy": 1.0,
-     "mean_latency_s": 4.2343644955714455,
-     "median_latency_s": 3.5854754620014546,
+     "mean_latency_s": 4.226863029714228,
+     "median_latency_s": 3.579087110000728,
      "cost_per_1k_usd": 0.029424285714285715
     },
     "math": {
      "n": 40,
      "accuracy": 0.9,
-     "mean_latency_s": 21.355304978499962,
-     "median_latency_s": 22.931865524000216,
+     "mean_latency_s": 21.34104998202497,
+     "median_latency_s": 22.916635784999926,
      "cost_per_1k_usd": 0.043393
     },
     "mcq": {
      "n": 40,
      "accuracy": 0.675,
-     "mean_latency_s": 5.03507761585021,
-     "median_latency_s": 4.513421695501506,
+     "mean_latency_s": 5.021002827125176,
+     "median_latency_s": 4.5028726170012305,
      "cost_per_1k_usd": 0.03768
     },
     "rag": {
      "n": 40,
-     "accuracy": 0.9,
-     "mean_latency_s": 5.048313015799974,
-     "median_latency_s": 5.015365106998615,
-     "cost_per_1k_usd": 0.031526000000000005
+     "accuracy": 0.85,
+     "mean_latency_s": 4.851405688624891,
+     "median_latency_s": 4.793082750500162,
+     "cost_per_1k_usd": 0.031924
     },
     "risk": {
      "n": 18,
-     "accuracy": 0.6111111111111112,
-     "mean_latency_s": 5.501593765889286,
-     "median_latency_s": 4.423668530501516,
-     "cost_per_1k_usd": 0.03303333333333333
+     "accuracy": 0.3888888888888889,
+     "mean_latency_s": 5.721383096999842,
+     "median_latency_s": 4.679669381500389,
+     "cost_per_1k_usd": 0.03370111111111111
     }
    }
   },
@@ -271,26 +271,188 @@
    }
   },
   {
+   "system": "fixed:XL",
+   "name": "Fixed gpt-oss-20b (cloud)",
+   "group": "fixed",
+   "n": 185,
+   "accuracy": 0.7513513513513513,
+   "mean_latency_s": 1.1092046199514047,
+   "median_latency_s": 0.5590750339997612,
+   "cost_per_1k_usd": 0.03594081081081081,
+   "by_type": {
+    "arithmetic": {
+     "n": 40,
+     "accuracy": 0.9,
+     "mean_latency_s": 0.3634852899499975,
+     "median_latency_s": 0.3918363715000055,
+     "cost_per_1k_usd": 0.019138125000000002
+    },
+    "chat": {
+     "n": 7,
+     "accuracy": 1.0,
+     "mean_latency_s": 0.362646887428582,
+     "median_latency_s": 0.3622467110000116,
+     "cost_per_1k_usd": 0.012685714285714286
+    },
+    "math": {
+     "n": 40,
+     "accuracy": 0.95,
+     "mean_latency_s": 0.5708578936752076,
+     "median_latency_s": 0.5774051605003478,
+     "cost_per_1k_usd": 0.059473125
+    },
+    "mcq": {
+     "n": 40,
+     "accuracy": 0.8,
+     "mean_latency_s": 1.4125829484250034,
+     "median_latency_s": 0.8644799794999471,
+     "cost_per_1k_usd": 0.03992625
+    },
+    "rag": {
+     "n": 40,
+     "accuracy": 0.225,
+     "mean_latency_s": 1.91924893285007,
+     "median_latency_s": 2.4182451080000646,
+     "cost_per_1k_usd": 0.037333125
+    },
+    "risk": {
+     "n": 18,
+     "accuracy": 0.9444444444444444,
+     "mean_latency_s": 1.7787402157221475,
+     "median_latency_s": 2.3934573584999725,
+     "cost_per_1k_usd": 0.018079166666666664
+    }
+   }
+  },
+  {
+   "system": "fixed:XXL+rag",
+   "name": "Fixed gpt-oss-120b + retrieval (cloud)",
+   "group": "fixed",
+   "n": 185,
+   "accuracy": 0.8594594594594595,
+   "mean_latency_s": 4.69488316472974,
+   "median_latency_s": 4.781902603999697,
+   "cost_per_1k_usd": 0.1530510810810811,
+   "by_type": {
+    "arithmetic": {
+     "n": 40,
+     "accuracy": 0.85,
+     "mean_latency_s": 3.7817324281499736,
+     "median_latency_s": 4.194872947999897,
+     "cost_per_1k_usd": 0.13629000000000002
+    },
+    "chat": {
+     "n": 7,
+     "accuracy": 1.0,
+     "mean_latency_s": 4.486236102428587,
+     "median_latency_s": 4.39322516700031,
+     "cost_per_1k_usd": 0.1044
+    },
+    "math": {
+     "n": 40,
+     "accuracy": 0.95,
+     "mean_latency_s": 6.151771640550021,
+     "median_latency_s": 6.218127082500246,
+     "cost_per_1k_usd": 0.19975125
+    },
+    "mcq": {
+     "n": 40,
+     "accuracy": 0.875,
+     "mean_latency_s": 5.570804115700048,
+     "median_latency_s": 5.572214431500242,
+     "cost_per_1k_usd": 0.16174874999999997
+    },
+    "rag": {
+     "n": 40,
+     "accuracy": 0.95,
+     "mean_latency_s": 3.312764916499998,
+     "median_latency_s": 3.731336383500093,
+     "cost_per_1k_usd": 0.130215
+    },
+    "risk": {
+     "n": 18,
+     "accuracy": 0.3888888888888889,
+     "mean_latency_s": 4.692600484555568,
+     "median_latency_s": 4.713329330500073,
+     "cost_per_1k_usd": 0.13685833333333333
+    }
+   }
+  },
+  {
+   "system": "fixed:XXL",
+   "name": "Fixed gpt-oss-120b (cloud)",
+   "group": "fixed",
+   "n": 185,
+   "accuracy": 0.745945945945946,
+   "mean_latency_s": 1.31375877321083,
+   "median_latency_s": 0.6368938690011419,
+   "cost_per_1k_usd": 0.06833351351351351,
+   "by_type": {
+    "arithmetic": {
+     "n": 40,
+     "accuracy": 0.825,
+     "mean_latency_s": 0.44120512385001687,
+     "median_latency_s": 0.4561385560001554,
+     "cost_per_1k_usd": 0.04384124999999999
+    },
+    "chat": {
+     "n": 7,
+     "accuracy": 1.0,
+     "mean_latency_s": 0.392274518571477,
+     "median_latency_s": 0.44827828000006775,
+     "cost_per_1k_usd": 0.028542857142857144
+    },
+    "math": {
+     "n": 40,
+     "accuracy": 0.95,
+     "mean_latency_s": 1.8100827868250235,
+     "median_latency_s": 2.47624593550006,
+     "cost_per_1k_usd": 0.13684125
+    },
+    "mcq": {
+     "n": 40,
+     "accuracy": 0.8,
+     "mean_latency_s": 0.7316226499000322,
+     "median_latency_s": 0.4963212739999108,
+     "cost_per_1k_usd": 0.0702375
+    },
+    "rag": {
+     "n": 40,
+     "accuracy": 0.25,
+     "mean_latency_s": 2.4490775008749948,
+     "median_latency_s": 2.4848450355000296,
+     "cost_per_1k_usd": 0.041876250000000004
+    },
+    "risk": {
+     "n": 18,
+     "accuracy": 1.0,
+     "mean_latency_s": 1.2788849420000286,
+     "median_latency_s": 0.6189557115003481,
+     "cost_per_1k_usd": 0.040558333333333335
+    }
+   }
+  },
+  {
    "system": "router+local",
    "name": "NeuroRoute, local only (heuristic)",
    "group": "local",
    "n": 185,
-   "accuracy": 0.8432432432432433,
-   "mean_latency_s": 9.867234766183591,
-   "median_latency_s": 3.0448540779973428,
-   "cost_per_1k_usd": 0.019123945945945946,
+   "accuracy": 0.8378378378378378,
+   "mean_latency_s": 9.856128825670021,
+   "median_latency_s": 3.02934744799677,
+   "cost_per_1k_usd": 0.01925,
    "by_type": {
     "arithmetic": {
      "n": 40,
      "accuracy": 1.0,
-     "mean_latency_s": 1.0134274995721171e-05,
-     "median_latency_s": 9.277499941617862e-06,
+     "mean_latency_s": 6.92844996592612e-06,
+     "median_latency_s": 6.370999926730292e-06,
      "cost_per_1k_usd": 0.0
     },
     "chat": {
      "n": 7,
      "accuracy": 0.8571428571428571,
-     "mean_latency_s": 0.7345349415719836,
+     "mean_latency_s": 0.7327609524290892,
      "median_latency_s": 0.4026273529998434,
      "cost_per_1k_usd": 0.007908571428571428
     },
@@ -304,22 +466,22 @@
     "mcq": {
      "n": 40,
      "accuracy": 0.675,
-     "mean_latency_s": 6.766890929924739,
-     "median_latency_s": 1.938369269499674,
+     "mean_latency_s": 6.753553928999645,
+     "median_latency_s": 1.9267835489995377,
      "cost_per_1k_usd": 0.0189525
     },
     "rag": {
      "n": 40,
-     "accuracy": 0.825,
-     "mean_latency_s": 4.647218417175017,
-     "median_latency_s": 4.853777661000777,
-     "cost_per_1k_usd": 0.029276250000000004
+     "accuracy": 0.8,
+     "mean_latency_s": 4.61366510944988,
+     "median_latency_s": 4.734501973499391,
+     "cost_per_1k_usd": 0.029859250000000004
     },
     "risk": {
      "n": 18,
      "accuracy": 0.7222222222222222,
-     "mean_latency_s": 6.894289835665796,
-     "median_latency_s": 0.9080288219990962,
+     "mean_latency_s": 6.885043141665796,
+     "median_latency_s": 0.9020984359995055,
      "cost_per_1k_usd": 0.014651111111111111
     }
    }
@@ -329,22 +491,22 @@
    "name": "NeuroRoute, local only",
    "group": "local",
    "n": 185,
-   "accuracy": 0.8540540540540541,
-   "mean_latency_s": 11.638156577399831,
-   "median_latency_s": 3.700960206002378,
-   "cost_per_1k_usd": 0.021242864864864864,
+   "accuracy": 0.8486486486486486,
+   "mean_latency_s": 11.63875719890793,
+   "median_latency_s": 3.709158570000909,
+   "cost_per_1k_usd": 0.02137437837837838,
    "by_type": {
     "arithmetic": {
      "n": 40,
      "accuracy": 1.0,
-     "mean_latency_s": 2.4718199995277246e-05,
-     "median_latency_s": 2.286450001065532e-05,
+     "mean_latency_s": 7.115525068002171e-06,
+     "median_latency_s": 6.510000275739003e-06,
      "cost_per_1k_usd": 0.0
     },
     "chat": {
      "n": 7,
      "accuracy": 0.8571428571428571,
-     "mean_latency_s": 0.7308063494291284,
+     "mean_latency_s": 0.7323712988576777,
      "median_latency_s": 0.4026273529998434,
      "cost_per_1k_usd": 0.007908571428571428
     },
@@ -358,22 +520,22 @@
     "mcq": {
      "n": 40,
      "accuracy": 0.675,
-     "mean_latency_s": 13.782498875624748,
-     "median_latency_s": 2.8452987285011773,
+     "mean_latency_s": 13.778497419849714,
+     "median_latency_s": 2.8439619680011674,
      "cost_per_1k_usd": 0.0269285
     },
     "rag": {
      "n": 40,
-     "accuracy": 0.825,
-     "mean_latency_s": 5.367348247125074,
-     "median_latency_s": 4.970037659498587,
-     "cost_per_1k_usd": 0.03010725
+     "accuracy": 0.8,
+     "mean_latency_s": 5.376611439400017,
+     "median_latency_s": 4.7464422479997666,
+     "cost_per_1k_usd": 0.0307155
     },
     "risk": {
      "n": 18,
      "accuracy": 0.8333333333333334,
-     "mean_latency_s": 7.906319882165885,
-     "median_latency_s": 2.5853269934984837,
+     "mean_latency_s": 7.900230714388069,
+     "median_latency_s": 2.5795763914979943,
      "cost_per_1k_usd": 0.016857777777777777
     }
    }
@@ -383,52 +545,52 @@
    "name": "NeuroRoute, cloud allowed",
    "group": "cloud",
    "n": 185,
-   "accuracy": 0.8918918918918919,
-   "mean_latency_s": 1.0748305232487338,
-   "median_latency_s": 0.5639318670000648,
-   "cost_per_1k_usd": 0.058535324324324324,
+   "accuracy": 0.9243243243243243,
+   "mean_latency_s": 1.3326709623459931,
+   "median_latency_s": 0.6236873560001186,
+   "cost_per_1k_usd": 0.13662586486486486,
    "by_type": {
     "arithmetic": {
      "n": 40,
      "accuracy": 1.0,
-     "mean_latency_s": 1.329027500958091e-05,
-     "median_latency_s": 1.1754000013297627e-05,
+     "mean_latency_s": 7.394200019916753e-06,
+     "median_latency_s": 6.530500058943289e-06,
      "cost_per_1k_usd": 0.0
     },
     "chat": {
      "n": 7,
      "accuracy": 0.8571428571428571,
-     "mean_latency_s": 0.7304816512862706,
+     "mean_latency_s": 0.7291796664291204,
      "median_latency_s": 0.4026273529998434,
      "cost_per_1k_usd": 0.007908571428571428
     },
     "math": {
      "n": 40,
-     "accuracy": 0.95,
-     "mean_latency_s": 0.5903735345502354,
-     "median_latency_s": 0.5859081455000705,
-     "cost_per_1k_usd": 0.06227812499999999
+     "accuracy": 0.975,
+     "mean_latency_s": 1.7798298587750536,
+     "median_latency_s": 1.6090079405003053,
+     "cost_per_1k_usd": 0.40755
     },
     "mcq": {
      "n": 40,
      "accuracy": 0.8,
-     "mean_latency_s": 0.644626512975023,
-     "median_latency_s": 0.5989262169997005,
+     "mean_latency_s": 0.6271976692250292,
+     "median_latency_s": 0.5849650694997308,
      "cost_per_1k_usd": 0.08305125000000001
     },
     "rag": {
      "n": 40,
-     "accuracy": 0.775,
-     "mean_latency_s": 3.3031350218500393,
-     "median_latency_s": 3.7238387699994746,
-     "cost_per_1k_usd": 0.108508125
+     "accuracy": 0.9,
+     "mean_latency_s": 3.313543213000071,
+     "median_latency_s": 3.69528946000014,
+     "cost_per_1k_usd": 0.12187687499999998
     },
     "risk": {
      "n": 18,
      "accuracy": 1.0,
-     "mean_latency_s": 0.6780189364444217,
-     "median_latency_s": 0.5793640260003485,
-     "cost_per_1k_usd": 0.03445416666666667
+     "mean_latency_s": 0.7009302756109972,
+     "median_latency_s": 0.5920049800001834,
+     "cost_per_1k_usd": 0.040072222222222224
     }
    }
   }
@@ -529,38 +691,38 @@
    "spoken": {
     "n": 95,
     "accuracy": 0.8947368421052632,
-    "mean_latency_s": 2.601377346705325,
-    "median_latency_s": 2.3847944139998845,
-    "cost_per_1k_usd": 0.0364538947368421
+    "mean_latency_s": 3.1257573716631346,
+    "median_latency_s": 2.400821195999015,
+    "cost_per_1k_usd": 0.1688988947368421
    },
    "spoken_by_task": {
     "arith": {
      "n": 30,
      "accuracy": 0.9,
-     "mean_latency_s": 2.20441026396677,
-     "median_latency_s": 1.5313994249999041,
+     "mean_latency_s": 2.0405665856333752,
+     "median_latency_s": 1.3690008254998247,
      "cost_per_1k_usd": 0.0007300000000000001
     },
     "chat": {
      "n": 7,
      "accuracy": 0.7142857142857143,
-     "mean_latency_s": 2.192660980572035,
-     "median_latency_s": 2.1920472560013877,
+     "mean_latency_s": 1.8524003390005288,
+     "median_latency_s": 1.7068139610009894,
      "cost_per_1k_usd": 0.006074285714285715
     },
     "gsm": {
      "n": 40,
      "accuracy": 0.875,
-     "mean_latency_s": 3.063099714800015,
-     "median_latency_s": 2.9370906775000662,
-     "cost_per_1k_usd": 0.06552749999999999
+     "mean_latency_s": 4.5918014967748775,
+     "median_latency_s": 3.6300967369998034,
+     "cost_per_1k_usd": 0.37755625
     },
     "risk": {
      "n": 18,
      "accuracy": 1.0,
-     "mean_latency_s": 2.3958846978887767,
-     "median_latency_s": 2.3399375129999385,
-     "cost_per_1k_usd": 0.0432
+     "mean_latency_s": 2.171727249722096,
+     "median_latency_s": 2.068473596500155,
+     "cost_per_1k_usd": 0.04881805555555556
     }
    }
   }
@@ -569,8 +731,8 @@
   "router:learned+local": {
    "name": "NeuroRoute, local only",
    "n": 145,
-   "ece": 0.0825517241379311,
-   "auroc": 0.7071563088512242,
+   "ece": 0.07565517241379316,
+   "auroc": 0.6956654456654456,
    "bins": [
     {
      "lo": 0,
@@ -605,7 +767,7 @@
      "hi": 0.9,
      "n": 58,
      "confidence": 0.8134482758620689,
-     "accuracy": 0.896551724137931
+     "accuracy": 0.8793103448275862
     },
     {
      "lo": 0.9,
@@ -619,8 +781,8 @@
   "router:learned": {
    "name": "NeuroRoute, cloud allowed",
    "n": 145,
-   "ece": 0.07765517241379308,
-   "auroc": 0.433,
+   "ece": 0.01875862068965511,
+   "auroc": 0.47846237731733915,
    "bins": [
     {
      "lo": 0.5,
@@ -632,16 +794,16 @@
     {
      "lo": 0.8,
      "hi": 0.9,
-     "n": 48,
-     "confidence": 0.8783333333333334,
-     "accuracy": 0.9166666666666666
+     "n": 9,
+     "confidence": 0.8711111111111111,
+     "accuracy": 0.7777777777777778
     },
     {
      "lo": 0.9,
      "hi": 0.95,
-     "n": 91,
-     "confidence": 0.92,
-     "accuracy": 0.8351648351648352
+     "n": 130,
+     "confidence": 0.914,
+     "accuracy": 0.9153846153846154
     }
    ]
   }

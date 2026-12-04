@@ -17,10 +17,9 @@ NAMES = {
     "fixed:L+rag": "Fixed 8B + retrieval", "fixed:L+think": "Fixed 8B + reasoning",
     "router+local": "NeuroRoute, local only (heuristic)", "router:learned+local": "NeuroRoute, local only",
     "router:learned": "NeuroRoute, cloud allowed", "fixed:XL": "Fixed gpt-oss-20b (cloud)",
-    "fixed:XXL": "Fixed gpt-oss-120b (cloud)", "fixed:VS": "Fixed qwen3-vl 2B", "fixed:VL": "Fixed qwen3-vl 4B",
+    "fixed:XXL": "Fixed gpt-oss-120b (cloud)", "fixed:XXL+rag": "Fixed gpt-oss-120b + retrieval (cloud)", "fixed:VS": "Fixed qwen3-vl 2B", "fixed:VL": "Fixed qwen3-vl 4B",
 }
-GROUP = {"router:learned": "cloud", "router:learned+local": "local", "router+local": "local",
-         "fixed:XL": "fixed-cloud", "fixed:XXL": "fixed-cloud"}
+GROUP = {"router:learned": "cloud", "router:learned+local": "local", "router+local": "local"}
 
 
 def load(path: Path) -> list[dict]:

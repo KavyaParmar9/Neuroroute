@@ -8,15 +8,16 @@ import { GROUP_COLOR, TYPE_LABEL, pct, secs, usd } from "./format.js";
 
 const REPO = "https://github.com/KavyaParmar9/Neuroroute";
 const sys = (k) => results.heldout.find((s) => s.system === k);
-const ORDER = ["fixed:S", "fixed:M", "fixed:L", "fixed:L+rag", "fixed:L+think", "router+local",
-  "router:learned+local", "router:learned"];
+const ORDER = ["fixed:S", "fixed:M", "fixed:L", "fixed:L+rag", "fixed:L+think", "fixed:XL", "fixed:XXL",
+  "fixed:XXL+rag", "router+local", "router:learned+local", "router:learned"];
 
 const TIER_ROWS = [
   ["tool", "Python calculator", "CPU", "pure arithmetic"],
   ["S", "qwen3:0.6b", "local CPU", "small talk"],
   ["M / L", "qwen3:4b / qwen3:8b", "local iGPU", "offline fallback ladder, retrieval reader"],
   ["V", "llama3.2:3b", "local iGPU", "verifier for high-risk answers (offline mode)"],
-  ["XL", "gpt-oss-20b", "Groq (free plan)", "math and general questions"],
+  ["XL", "gpt-oss-20b", "Groq (free plan)", "general questions; backup for G"],
+  ["G", "gemini-3.5-flash-lite", "Google (free plan)", "math; backup for XL / XXL"],
   ["XXL", "gpt-oss-120b", "Groq (free plan)", "multiple choice, high-risk, reading retrieved passages"],
   ["VL", "qwen3-vl:4b-instruct", "local iGPU", "questions about an image"],
   ["asr", "faster-whisper small", "local CPU", "spoken questions → text, then routed as text"],
@@ -48,7 +49,7 @@ function Hero() {
         <div className="card tile">
           <div className="label">Shadow cost per 1,000 queries</div>
           <div className="value">{usd(cloud.cost_per_1k_usd, 3)}</div>
-          <div className="note">$0 actually spent (Groq free plan); list-price equivalent</div>
+          <div className="note">$0 actually spent (free plans); list-price equivalent</div>
         </div>
       </div>
     </section>
@@ -57,7 +58,7 @@ function Hero() {
 
 function Results() {
   const systems = ORDER.map(sys).filter(Boolean);
-  const cols = ["fixed:L", "fixed:L+rag", "router:learned+local", "router:learned"].map(sys).filter(Boolean);
+  const cols = ["fixed:XXL", "fixed:XXL+rag", "router:learned+local", "router:learned"].map(sys).filter(Boolean);
   const types = Object.keys(TYPE_LABEL);
   const mm = results.multimodal;
   return (
@@ -103,8 +104,9 @@ function Results() {
         </table>
       </div>
       <p className="small muted">
-        Reading is the one task where the cloud router is behind: gpt-oss paraphrases answers that the benchmark grades as
-        exact phrases. Fixed cloud-model baselines on the held-out set are scheduled for Dec 3.
+        Always retrieving helps multiple choice and reading but wrecks high-risk answers: unrelated passages get quoted
+        as medical or legal advice. NeuroRoute retrieves only when a probe finds a relevant passage, and sends each task
+        type to the model measured best for it on separate training questions.
       </p>
 
       <h3 style={{ marginTop: 26 }}>Images and speech</h3>
@@ -152,15 +154,16 @@ function HowItWorks() {
     ["Plan", "Per query: tool or model, which tier to start on, retrieval on/off, reasoning, verifier, latency and cost budget."],
     ["Execute", "Calculator, local Ollama models or Groq cloud models; every call cached, rate limited and costed."],
     ["Check", "Confidence from answer format, truncation, hedging, the model's own answer probability, and agreement between models."],
-    ["Escalate or stop", "Below the bar: next tier or reasoning. Cloud unavailable or out of quota: continue on the local ladder."],
+    ["Escalate or stop", "Below the bar: next tier or reasoning. A provider down or out of quota: the other provider, then the local ladder."],
   ];
   return (
     <section id="how">
       <h2>How it works</h2>
       <p className="sub">
         Quality-first routing: on the development laptop the cloud tiers answer as fast as the local ones and far more
-        accurately, so hard questions start in the cloud and the local models are the offline fallback. The per-type
-        choices were measured on separate training and development questions.
+        accurately, so hard questions start in the cloud, on two free providers that back each other up (Groq and
+        Google). The local models are the fallback when both are unavailable. The per-type choices were measured on
+        separate training and development questions.
       </p>
       <div className="pipe">
         {stages.map(([t, d], i) => (

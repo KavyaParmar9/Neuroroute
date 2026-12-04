@@ -22,7 +22,10 @@ from .tools import calculator, extract_expression
 SYSTEM = {
     "math": "Solve the problem step by step briefly. End with a final line: Answer: <number>",
     "mcq": "Answer the multiple-choice question. Reply with the letter of the correct option only.",
-    "rag": "Answer using the provided context. Reply with a short answer phrase only.",
+    # exact span: on SQuAD train (gold passage) it lifted gpt-oss-120b 34 -> 44/49, gpt-oss-20b 32 -> 43,
+    # qwen3:8b 36 -> 42, gemini-3.5-flash-lite 39 -> 40; gpt-oss paraphrased with the old "short phrase" prompt
+    "rag": "Answer using the provided context. Reply with the shortest exact phrase copied from the context that "
+           "answers the question, nothing else.",
     "chat": "You are a friendly assistant. Reply briefly.",
     "vision": "Answer the multiple-choice question. Reply with the letter of the correct option only.",
 }
@@ -231,6 +234,18 @@ class NeuroRoute:
             if tr.latency_s >= plan.budget_s or tr.cost_usd >= plan.budget_usd:
                 tr.stop_reason = "budget exhausted"
                 break
+
+        # The exact-span reading prompt makes a reader return nothing when the passages lack the answer (seen when
+        # retrieval was forced by a lookup cue with a weak best passage). Ask the same model once without them.
+        if plan.label == "router" and context and plan.retrieve and tr.final_tier and not tr.answer.strip():
+            plain = [{"role": "system", "content": DEFAULT_SYSTEM}, {"role": "user", "content": query}]
+            try:
+                res = self.llm.call(tr.final_tier, plain, tag=tag, max_tokens=ANSWER_TOKENS["general"])
+            except (BudgetExceeded, httpx.HTTPError):
+                return tr
+            conf = heuristic_confidence("general", res.text, res.truncated, tr.final_tier)
+            tr.steps.append(self._step("generate", res, conf, detail="no answer in the passages -> answered without them"))
+            tr.answer, tr.confidence, tr.stop_reason = res.text, conf, "answered without passages"
         return tr
 
     @staticmethod

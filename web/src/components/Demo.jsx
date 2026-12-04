@@ -4,7 +4,7 @@ import { pct, secs, tierName, usd } from "../format.js";
 
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 // gpt-oss writes inline LaTeX; show it as plain text
-const plain = (s) => s.replace(/\\[()[\]]/g, "").replace(/\\times/g, "×").replace(/\\div/g, "÷")
+const plain = (s) => s.replace(/\\[()[\]]/g, "").replace(/\$/g, "").replace(/\*\*/g, "").replace(/\\times/g, "×").replace(/\\div/g, "÷")
   .replace(/\\cdot/g, "·").replace(/\\,/g, " ").replace(/\\text\{([^}]*)\}/g, "$1");
 const SHORT = ["Arithmetic", "Small talk", "Word problem", "Multiple choice", "High-risk", "Fact lookup"];
 

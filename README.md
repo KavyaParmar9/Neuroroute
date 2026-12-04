@@ -17,10 +17,11 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | Query | Route chosen | Latency |
 |---|---|---|
 | `What is 17*23?` | calculator tool, no model | ~0 ms |
-| Grade-school word problem | gpt-oss-20b (Groq) | ~0.6 s |
+| Grade-school word problem | gemini-3.5-flash-lite (Google) | ~1.8 s |
 | Multiple-choice / medical / legal / financial question | gpt-oss-120b (Groq), the strongest tier | ~0.7 s |
 | Question answerable from the document index | retrieval, then gpt-oss-120b reads the passages | ~3 s |
-| Any of the above with the cloud off or out of quota | local ladder: qwen3 4B → 8B → 8B + reasoning, verifier for high-risk | ~2-30 s |
+| One cloud provider down or out of quota | the same question on the other provider (Groq ↔ Gemini) | ~1-2 s |
+| Both providers unavailable | local ladder: qwen3 4B → 8B → 8B + reasoning, verifier for high-risk | ~2-30 s |
 | Question about an image | qwen3-vl:4b vision model (text models never see the image) | ~16 s |
 | Spoken question (audio file) | whisper speech-to-text, then routed like typed text | +1.7 s |
 
@@ -34,9 +35,9 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 - **Vision and audio**: an attached image routes to a vision-language model; an audio question is
   transcribed (faster-whisper) and then routed like text, so spoken arithmetic still reaches the calculator.
 - **Confidence estimation**: format checks, truncation, hedging, tier prior, cross-family verifier.
-- **Automatic escalation**: S → M → L → XL → XXL with budget-aware stopping; if the cloud is unavailable or
-  out of quota, the query continues on the local ladder.
-- **Cost & latency tracking**: API list prices (logged as shadow cost on Groq's free plan) and *shadow prices* for local models; every
+- **Automatic escalation**: S → M → L → XL → G → XXL with budget-aware stopping. Two cloud providers back each
+  other up (Groq ↔ Gemini); if both are unavailable or out of quota, the query continues on the local ladder.
+- **Cost & latency tracking**: API list prices (logged as shadow cost on the free plans) and *shadow prices* for local models; every
   call logged with latency, tokens, cost and CPU temperature.
 - **Benchmark vs. fixed pipelines**: GSM8K, MMLU, SQuAD, arithmetic, small talk and high-risk questions,
   auto-graded, cached and resumable.
@@ -51,14 +52,15 @@ Input ─► Complexity Estimator ─► Plan (model/tool graph) ─► Execute 
 | M | `qwen3:4b-instruct` / `qwen3:4b` (reasoning) | local GPU/CPU | moderate questions, RAG |
 | L | `qwen3:8b` | local GPU/CPU | hard reasoning |
 | V | `llama3.2:3b` | local GPU/CPU | verifier (different model family) |
-| XL | `openai/gpt-oss-20b` | Groq API (free plan) | escalation |
-| XXL | `openai/gpt-oss-120b` | Groq API (free plan) | high-risk escalation |
+| XL | `openai/gpt-oss-20b` | Groq API (free plan) | general questions; backup for G |
+| G | `gemini-3.5-flash-lite` | Gemini API (free plan) | math; backup for XL/XXL |
+| XXL | `openai/gpt-oss-120b` | Groq API (free plan) | multiple choice, high-risk, reading retrieved passages |
 | VS / VL | `qwen3-vl:2b-instruct` / `qwen3-vl:4b-instruct` | local GPU | vision (router uses VL, see results) |
 | asr | faster-whisper `small` | CPU | speech-to-text |
 | embed | `nomic-embed-text` | local | retrieval |
 
-All local models are free via [Ollama](https://ollama.com). The Groq tiers are optional. Without a key
-the router stays local.
+All local models are free via [Ollama](https://ollama.com). The cloud tiers are optional (`GROQ_API_KEY`,
+`GEMINI_API_KEY`). Without keys the router stays local.
 
 ## Quickstart
 
@@ -123,43 +125,45 @@ throttled.
 
 **Shadow cost** = what the same tokens would cost on a hosted API: OpenRouter's live list on 2026-12-02 for
 local tiers (none of the exact local models has a live hosted endpoint, so each tier is priced as the nearest
-listed model by size and modality, see `config.yaml`), Groq's list price for the cloud tiers (free plan, so
-$0 was actually spent). Hosted small models sit at a price floor, so per-token prices are not ordered by
+listed model by size and modality, see `config.yaml`), Groq's and Google's list prices for the cloud tiers
+(free plans, so $0 was actually spent). Hosted small models sit at a price floor, so per-token prices are not ordered by
 model size: the 0.6B tier is priced above the 8B one.
 
 ![Held-out accuracy vs latency and vs shadow cost](docs/img/frontier.svg)
 
 *(`python -m scripts.plot_frontier` regenerates the chart from the saved runs.)*
 
-**Local models only:**
+**Local models only.** Systems that read retrieved passages use the exact-span reading prompt adopted on
+Day 4 (see the cloud section); that moved the local routers by one question each.
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
 | fixed:S (0.6B) | 40.0% | 0.94 s | 0.65 s | $0.0135 |
 | fixed:M (4B) | 67.6% | 7.69 s | 2.97 s | $0.0123 |
 | fixed:L (8B) | 73.5% | 6.02 s | 2.42 s | $0.0072 |
-| fixed:L+rag (8B + retrieval always) | 83.2% | 8.90 s | 5.68 s | $0.0363 |
+| fixed:L+rag (8B + retrieval always) | 80.0% | 8.87 s | 5.59 s | $0.0364 |
 | fixed:L+think (8B + reasoning always) | 65.4% | 74.20 s | 60.39 s | $0.0513 |
-| NeuroRoute (heuristic estimator) | 84.3% | 9.87 s | 3.04 s | $0.0191 |
-| **NeuroRoute (learned risk classifier)** | **85.4%** | **11.64 s** | **3.70 s** | **$0.0212** |
+| NeuroRoute (heuristic estimator) | 83.8% | 9.86 s | 3.03 s | $0.0192 |
+| **NeuroRoute (learned risk classifier)** | **84.9%** | **11.64 s** | **3.71 s** | **$0.0214** |
 
 | Task type | fixed:L | fixed:L+rag | fixed:L+think | NeuroRoute (heuristic) | NeuroRoute (learned risk) |
 |---|---|---|---|---|---|
 | arithmetic | 100% | 92.5% | 87.5% | 100% (calculator, 0 s) | 100% |
 | math (GSM8K) | 92.5% | 90% | 82.5% | 92.5% | 92.5% |
 | multiple choice (MMLU) | 70% | 67.5% | 60% | 67.5% | 67.5% |
-| reading (SQuAD) | 17.5% | 90% | 15% | 82.5% | 82.5% |
-| high-risk | 94.4% | 61.1% | 88.9% | 72.2% | 83.3% |
+| reading (SQuAD) | 17.5% | 85% | 15% | 80% | 80% |
+| high-risk | 94.4% | 38.9% | 88.9% | 72.2% | 83.3% |
 | small talk | 100% | 100% | 100% | 85.7% | 85.7% |
 
 What this shows:
 
-- NeuroRoute has the highest accuracy (numbers here are for the heuristic version), at half the cost of retrieving on every query and 7.5x less mean
-  latency than reasoning on every query.
+- NeuroRoute has the highest local accuracy, at about 60% of the cost of retrieving on every query and 6x less
+  mean latency than reasoning on every query.
 - Reasoning on every query is the worst local system (65.4%). With a 1,024-token reasoning cap, 20 of 188
   answers came back empty because the model was still reasoning when the cap hit.
-- Retrieving on every query helps reading questions but hurts high-risk ones (61.1%). NeuroRoute's
-  retrieval probe gets most of the reading gain (82.5%) without that loss.
+- Retrieving on every query helps reading questions but hurts high-risk ones (38.9%): unrelated encyclopedia
+  passages get quoted as answers to medical and legal questions. NeuroRoute's retrieval probe gets most of
+  the reading gain (80%) without that loss.
 - **High-risk detection was the main weakness.** The risk keywords were tuned on the dev set and catch only
   6 of the 18 held-out high-risk questions. Most of the rest (11 of 12) go to the 0.6B model, which gets 4
   of them wrong (CPR depth, burns, age of majority, PAN length). The fifth error is an ibuprofen dose the 8B
@@ -183,39 +187,50 @@ What this shows:
 ### With cloud tiers (held-out)
 
 Quality-first routing: arithmetic → calculator, small talk → 0.6B, images → local vision model, everything
-else starts in the cloud on Groq's free plan (multiple-choice and high-risk on `gpt-oss-120b`, the rest on
-`gpt-oss-20b`; retrieved passages are read by `gpt-oss-120b`). The per-type choice was made on the train and
-dev splits (see [docs/progress.md](docs/progress.md), Day 2), then held-out was run once.
+else starts in the cloud on free plans. Multiple choice and high-risk go to `gpt-oss-120b` (Groq), math to
+`gemini-3.5-flash-lite` (Google), the rest to `gpt-oss-20b` (Groq); retrieved passages are read by
+`gpt-oss-120b`. Each cloud tier has a backup on the other provider. Every per-type choice was made on the
+train and dev splits ([docs/progress.md](docs/progress.md), Days 2-4); held-out was run once per version.
 
 | System | Accuracy | Mean latency | Median latency | Shadow cost / 1k queries |
 |---|---|---|---|---|
-| NeuroRoute, local only (learned risk) | 85.4% | 11.64 s | 3.70 s | $0.0212 |
-| **NeuroRoute, cloud allowed (learned risk)** | **89.2%** | **1.07 s** | **0.56 s** | **$0.0585** |
+| fixed:XL (gpt-oss-20b for everything) | 75.1% | 1.11 s | 0.56 s | $0.0359 |
+| fixed:XXL (gpt-oss-120b for everything) | 74.6% | 1.31 s | 0.64 s | $0.0683 |
+| fixed:XXL+rag (gpt-oss-120b, retrieval always) | 85.9% | 4.69 s | 4.78 s | $0.1531 |
+| NeuroRoute, local only (learned risk) | 84.9% | 11.64 s | 3.71 s | $0.0214 |
+| **NeuroRoute, cloud allowed (learned risk)** | **92.4%** | **1.33 s** | **0.62 s** | **$0.1366** |
 
-| Task type | Local only | Cloud allowed |
-|---|---|---|
-| arithmetic | 100% | 100% (calculator) |
-| math (GSM8K) | 92.5%, 31.0 s | 95%, 0.6 s |
-| multiple choice (MMLU) | 67.5%, 13.8 s | 80%, 0.6 s |
-| reading (SQuAD) | 82.5%, 5.4 s | 77.5%, 3.3 s |
-| high-risk | 83.3%, 7.9 s | 100%, 0.7 s |
-| small talk | 85.7% | 85.7% (same local 0.6B) |
+| Task type | fixed:XXL | fixed:XXL+rag | NeuroRoute, local only | NeuroRoute, cloud allowed |
+|---|---|---|---|---|
+| arithmetic | 82.5% | 85% | 100% (calculator) | 100% (calculator) |
+| math (GSM8K) | 95% | 95% | 92.5%, 31.0 s | 97.5%, 1.8 s |
+| multiple choice (MMLU) | 80% | 87.5% | 67.5%, 13.8 s | 80%, 0.6 s |
+| reading (SQuAD) | 25% | 95% | 80%, 5.4 s | 90%, 3.3 s |
+| high-risk | 100% | 38.9% | 83.3%, 7.9 s | 100%, 0.7 s |
+| small talk | 100% | 100% | 85.7% | 85.7% (same local 0.6B) |
 
-- On this laptop the cloud is both faster and more accurate, so routing to it is a quality *and* latency
-  win; the cost is real money on a paid plan (shadow $0.06 per 1k queries at Groq list prices) and the free
-  plan's daily quota.
-- Reading is the one regression: `gpt-oss` paraphrases ("contact-less ticketing" for "smart ticketing") where
-  the gold is an exact span. Not yet tuned (needs a non-held-out SQuAD set).
-- The grader now maps typographic characters to ASCII (`gpt-oss` writes non-breaking hyphens) and treats a
+- **Against the strongest fixed pipeline** (the 120B with retrieval on every query) NeuroRoute is 6.5 points
+  more accurate, 3.5x faster and slightly cheaper. With the Day 3 reading prompt that pipeline scored 88.6%;
+  NeuroRoute beats either version. The gains come from deciding per query: the calculator for arithmetic,
+  retrieval only when the probe finds a relevant passage (always retrieving wrecks high-risk answers), and
+  the model measured best for each task type.
+- **Where fixed pipelines still win:** always retrieving lifts MCQ (87.5% vs 80%) and reading (95% vs 90%).
+  These are held-out observations and were not tuned on.
+- On this laptop the cloud is both faster and more accurate than the local models, so routing to it is a
+  quality *and* latency win; the price is real money on a paid plan and the free plans' daily quotas
+  (Groq 200K tokens per model per day, Gemini 500 requests per model per day).
+- **Day 4 changes**, each chosen on train/dev data: math moved to Gemini (train 97% vs 94.5%), and the reading
+  prompt now asks for the shortest exact phrase from the passage (SQuAD train with the gold passage:
+  gpt-oss-120b 34 → 44 of 49, qwen3:8b 36 → 42). Held-out went from 89.2% (Day 2 router) to 92.4%; reading
+  77.5% → 90%, math 95% → 97.5%.
+- **Not adopted:** high reasoning effort on uncertain cloud answers (+1.5 points on train MCQ at 30x the
+  latency), and XL → XXL escalation on long reasoning (no gain on math).
+- The grader maps typographic characters to ASCII (`gpt-oss` writes non-breaking hyphens) and treats a
   hyphen between letters as a space; re-applied to every saved run, it changed 4 answers, all from cloud runs.
-- **Confidence calibration.** Local router: ECE 0.067, AUROC 0.78 (0.71 on model answers, calculator
-  excluded): its confidence separates right from wrong answers. Cloud router: ECE 0.063 but AUROC 0.43 on
-  model answers: `gpt-oss` on Groq returns no token probabilities, so its confidence is only a per-tier prior,
-  right on average but blind to individual answers. A candidate signal, measured on the train split: reasoning
-  length. Short reasoning means right 91-98% of the time, the longest quarter 72-86% (AUROC 0.75-0.90 across
-  XL/XXL, MCQ/math). Not yet used by the router.
-- Still to run (needs the next day's free quota): fixed:XL and fixed:XXL baselines on held-out, the
-  strongest fixed pipelines to compare against.
+- **Confidence calibration** (model answers, calculator excluded): local router ECE 0.076, AUROC 0.70; cloud
+  router ECE 0.019 but AUROC 0.48. The cloud APIs return no token probabilities here, so cloud confidence is
+  a per-tier prior, right on average but blind to individual answers. On the train split, reasoning length separates right from wrong cloud answers (AUROC 0.75-0.90);
+  it is not yet used as the router's confidence.
 
 ### Multimodal (held-out)
 
@@ -247,7 +262,7 @@ expressions are left out because spoken without brackets they mean something els
 | small talk (7) | 57.1% | 71.4% | 85.7% | 71.4% |
 | math, GSM8K (40) | 60.0% | 82.5% | 92.5% | 87.5% |
 | high-risk (18) | 61.1% | 83.3% | 83.3% | 100% |
-| **all (95)** | **57.9%** | **84.2%** | **92.6%** | **89.5%** (2.6 s mean vs 19.4 s local) |
+| **all (95)** | **57.9%** | **84.2%** | **92.6%** | **89.5%** (3.1 s mean vs 19.4 s local) |
 
 The first three columns are local only. Arithmetic and small talk are unchanged with the cloud on (calculator
 and the local 0.6B either way).

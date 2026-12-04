@@ -8,13 +8,16 @@ from neuroroute.infra import ROOT
 SYSTEMS = {
     "fixed:S": ("fixed 0.6B", "fixed", (10, 4, "start"), (10, 4, "start")),
     "fixed:M": ("fixed 4B", "fixed", (-10, 4, "end"), (10, 4, "start")),
-    "fixed:L": ("fixed 8B", "fixed", (-10, 4, "end"), (10, 4, "start")),
+    "fixed:L": ("fixed 8B", "fixed", (-10, 4, "end"), (0, -10, "middle")),
     "fixed:L+rag": ("fixed 8B + retrieval", "fixed", (-10, -6, "end"), (10, 4, "start")),
-    "fixed:L+think": ("fixed 8B + reasoning", "fixed", (-10, 4, "end"), (-10, 4, "end")),
+    "fixed:L+think": ("fixed 8B + reasoning", "fixed", (-10, 4, "end"), (10, 4, "start")),
     "router:learned+local": ("NeuroRoute, local only", "local", (10, 16, "start"), (-10, 4, "end")),
+    "fixed:XL": ("fixed gpt-oss-20b", "fixed", (0, 22, "middle"), (0, 20, "middle")),
+    "fixed:XXL": ("fixed gpt-oss-120b", "fixed", (0, 36, "middle"), (10, 4, "start")),
+    "fixed:XXL+rag": ("fixed 120B + retrieval", "fixed", (-10, -6, "end"), (-10, 4, "end")),
     "router:learned": ("NeuroRoute, cloud allowed", "cloud", (10, 4, "start"), (-10, -8, "end")),
 }
-GROUPS = {"fixed": ("Fixed pipeline (local)", "circle"), "local": ("NeuroRoute, local only", "square"),
+GROUPS = {"fixed": ("Fixed pipeline", "circle"), "local": ("NeuroRoute, local only", "square"),
           "cloud": ("NeuroRoute, cloud allowed", "diamond")}
 
 W, H, PW, PH, L, T, GAP = 960, 400, 380, 270, 64, 56, 100
@@ -56,8 +59,8 @@ def main():
     lo, hi = math.log10(0.5), math.log10(150)
     lat = panel(L, rows, "mean_latency_s", lambda v: (math.log10(v) - lo) / (hi - lo), (1, 3, 10, 30, 100),
                 lambda v: f"{v} s", "Accuracy vs mean latency (log scale)", 0)
-    cmax = 0.07
-    cost = panel(L + PW + GAP, rows, "cost_per_1k_queries_usd", lambda v: v / cmax, (0, 0.02, 0.04, 0.06),
+    cmax = 0.17
+    cost = panel(L + PW + GAP, rows, "cost_per_1k_queries_usd", lambda v: v / cmax, (0, 0.05, 0.10, 0.15),
                  lambda v: f"${v:.2f}", "Accuracy vs shadow cost per 1,000 queries", 1)
     legend, lx = [], L
     for g, (name, shape) in GROUPS.items():

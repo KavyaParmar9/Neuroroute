@@ -307,3 +307,22 @@ def test_router_cloud_failure_uses_other_provider_first():
         "Which is correct?\nA) x\nB) y\nC) z\nD) w", task_type="mcq")
     assert llm.calls == [("XXL", False), ("G", False)]
     assert tr.final_tier == "G" and tr.answer == "B" and "-> G" in tr.steps[-2].detail
+
+
+class SilentReaderLLM(FakeLLM):
+    """Returns nothing when given passages (they lack the answer), answers without them."""
+
+    def call(self, tier, messages, think=False, max_tokens=None, use_cache=True, tag="", logprobs=False):
+        self.calls.append((tier, think))
+        text = "" if "Context:" in messages[-1]["content"] else "Hamilton, Madison and Jay"
+        return CallResult(tier=tier, model=f"fake-{tier}", text=text, tokens_in=10, tokens_out=5)
+
+
+def test_router_empty_answer_from_passages_retries_without_them():
+    llm = SilentReaderLLM()
+    nr = NeuroRoute(llm=llm, learned=False, allow_cloud=True)
+    plan = plan_for(nr.estimator.estimate("Who wrote the Federalist Papers?"), allow_cloud=True)
+    plan.max_tier, plan.retrieve = plan.tier, True      # one model, so the retry is the only extra call
+    tr = nr.answer("Who wrote the Federalist Papers?", context="Unrelated passage.", plan=plan)
+    assert tr.answer == "Hamilton, Madison and Jay" and tr.stop_reason == "answered without passages"
+    assert "without them" in tr.steps[-1].detail

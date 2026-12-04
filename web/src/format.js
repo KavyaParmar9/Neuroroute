@@ -5,6 +5,7 @@ export const TIERS = {
   L: "qwen3 8B (local)",
   V: "llama3.2 3B verifier (local)",
   XL: "gpt-oss-20b (Groq)",
+  G: "gemini-3.5-flash-lite (Google)",
   XXL: "gpt-oss-120b (Groq)",
   VS: "qwen3-vl 2B (local)",
   VL: "qwen3-vl 4B (local)",
@@ -21,7 +22,7 @@ export const GROUP_COLOR = {
   "fixed-cloud": "var(--series-fixed-cloud)",
 };
 export const GROUP_LABEL = {
-  fixed: "Fixed pipeline (local)",
+  fixed: "Fixed pipeline",
   local: "NeuroRoute, local only",
   cloud: "NeuroRoute, cloud allowed",
   "fixed-cloud": "Fixed pipeline (cloud)",

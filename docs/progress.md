@@ -191,3 +191,44 @@ asking for the exact span, tuned on non-held-out SQuAD; Gemini as a second cloud
   gemini-3.5-flash-lite 39 → 40/49. gpt-oss paraphrases; asking for the exact span fixes most of it.
   Still to check on the 120B (the router's reader) once its daily quota frees up.
 - Gemini free plan: 500 requests per day per project per model (hit after ~500 calls). Our cap is now 480.
+
+## Day 4 · Dec 4
+
+**Reading prompt adopted**
+- Same 49 SQuAD-train questions: gpt-oss-120b 34 → 44/49 with the exact-span prompt, qwen3:8b 36 → 42
+  (gpt-oss-20b 32 → 43, Gemini 39 → 40 from Day 3). It helps every reader, so it replaced the old prompt.
+- Every system that reads retrieved passages was re-run on held-out with it; the old run files are kept in
+  `data/runs/archive/day3/`.
+
+**Held-out (185), run once with all Day 3-4 changes (Gemini for math, cross-provider backup, new prompt)**
+
+| System | Accuracy | Mean latency | Shadow $/1k |
+|---|---|---|---|
+| Fixed gpt-oss-120b | 74.6% | 1.31 s | 0.068 |
+| Fixed gpt-oss-120b + retrieval always | 85.9% | 4.69 s | 0.153 |
+| NeuroRoute, local only | 84.9% | 11.64 s | 0.021 |
+| **NeuroRoute, cloud allowed** | **92.4%** | **1.33 s** | **0.137** |
+
+- NeuroRoute 89.2% (Day 2) → 92.4%: reading 31 → 36/40, math 38 → 39/40, the rest unchanged. Dev: 94.7%.
+- With the new prompt, always-retrieve got better at reading (32 → 38/40) but much worse at high-risk
+  (18 → 7/18): unrelated passages get quoted as medical or legal answers. With the old prompt it scored 88.6%;
+  NeuroRoute beats both versions, 3.5x faster and slightly cheaper.
+- Local routers with the new prompt: one question lower each (84.9%, 83.8%).
+- Shadow cost rose ($0.059 → $0.137 per 1k) because Gemini's list price is higher than gpt-oss.
+- Spoken questions with the cloud on: still 85/95 (math now on Gemini, 3.1 s mean).
+- Calibration (model answers): local ECE 0.076 / AUROC 0.70; cloud ECE 0.019 / AUROC 0.48.
+
+**Fix: empty answers from irrelevant passages**
+- Re-recording the website's demo traces showed "Who wrote the Federalist Papers?" getting an empty answer: a
+  lookup cue forced retrieval although the best passage scored only 0.60, and the exact-span prompt left the
+  120B nothing to copy. Now an empty answer from passages is retried once on the same model without them.
+  It fires only on empty answers, and the dev, held-out and multimodal NeuroRoute runs had none, so their
+  results are unchanged. The fixed always-retrieve baseline had 2 (both high-risk).
+
+**Website and docs**
+- README: Gemini tier, fixed cloud baselines, Day 4 results; chart regenerated with the cloud baselines.
+- Site: same data, demo traces re-recorded with today's router (math now answered by Gemini), tier table
+  with Gemini, LaTeX/Markdown cleanup in answers.
+
+**Next (Day 5):** demo video; final README pass; decide on the second Gemini key; optional: use reasoning
+length as the cloud confidence score.

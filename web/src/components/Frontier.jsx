@@ -10,11 +10,13 @@ const LABEL = {
     "fixed:S": [10, 4, "start"], "fixed:M": [-10, 4, "end"], "fixed:L": [-10, 4, "end"],
     "fixed:L+rag": [-10, -6, "end"], "fixed:L+think": [-10, 4, "end"],
     "router:learned+local": [10, 16, "start"], "router:learned": [10, 4, "start"],
+    "fixed:XL": [0, 22, "middle"], "fixed:XXL": [0, 36, "middle"], "fixed:XXL+rag": [-10, -6, "end"],
   },
   cost: {
-    "fixed:S": [10, 4, "start"], "fixed:M": [10, 4, "start"], "fixed:L": [10, 4, "start"],
-    "fixed:L+rag": [10, 4, "start"], "fixed:L+think": [-10, 4, "end"],
+    "fixed:S": [10, 4, "start"], "fixed:M": [10, 4, "start"], "fixed:L": [0, -10, "middle"],
+    "fixed:L+rag": [10, 4, "start"], "fixed:L+think": [10, 4, "start"],
     "router:learned+local": [-10, 4, "end"], "router:learned": [-10, -8, "end"],
+    "fixed:XL": [0, 20, "middle"], "fixed:XXL": [10, 4, "start"], "fixed:XXL+rag": [-10, 4, "end"],
   },
 };
 const AXES = {
@@ -23,8 +25,8 @@ const AXES = {
     fmt: (v) => `${v} s`, map: (v) => (Math.log10(v) - Math.log10(0.5)) / (Math.log10(150) - Math.log10(0.5)),
   },
   cost: {
-    key: "cost_per_1k_usd", title: "Shadow cost per 1,000 queries", ticks: [0, 0.02, 0.04, 0.06],
-    fmt: (v) => `$${v.toFixed(2)}`, map: (v) => v / 0.07,
+    key: "cost_per_1k_usd", title: "Shadow cost per 1,000 queries", ticks: [0, 0.05, 0.1, 0.15],
+    fmt: (v) => `$${v.toFixed(2)}`, map: (v) => v / 0.17,
   },
 };
 
