@@ -29,14 +29,14 @@ function Hero() {
   return (
     <section id="top" style={{ paddingTop: 44 }}>
       <span className="pill">SNH'26 · AI track · SNH-AI-02</span>
-      <h1 style={{ marginTop: 14 }}>Every query gets its own computational path.</h1>
+      <h1 style={{ marginTop: 14 }}>Every query gets <span className="hl-text">its own computational path</span>.</h1>
       <p className="lede">
         NeuroRoute estimates how hard each question is, then builds a plan for that one query: a calculator, a small local
         model, retrieval, or a large cloud model, with a confidence check that escalates or stops. Measured against fixed
         pipelines on held-out data.
       </p>
       <div className="grid-3">
-        <div className="card tile">
+        <div className="card tile lead">
           <div className="label">Held-out accuracy</div>
           <div className="value">{pct(cloud.accuracy)}</div>
           <div className="note">best fixed pipeline: {pct(bestFixed.accuracy)} ({bestFixed.name})</div>

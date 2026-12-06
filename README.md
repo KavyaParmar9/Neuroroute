@@ -68,7 +68,7 @@ All local models are free via [Ollama](https://ollama.com). The cloud tiers are 
 git clone <your-repo-url> && cd neuroroute
 make setup          # venv + dependencies
 make models         # pull Ollama models (~18 GB)
-cp .env.example .env   # optional: add GROQ_API_KEY
+cp .env.example .env   # optional: add GROQ_API_KEY and GEMINI_API_KEY (free plans)
 make data           # build benchmark + retrieval index
 make smoke          # end-to-end check
 make app            # dashboard at http://localhost:8501
@@ -111,6 +111,13 @@ used the separate validation images and spoken dev items (`--split mm-dev`).
 **Learned estimator.** `make train-runs` runs fixed:S/M/L on a separate training split
 (`data/train.jsonl`, 200 GSM8K-train + 200 MMLU-validation questions) and trains `data/estimator.pkl`.
 Then compare on held-out: `python -m bench.run --split heldout --system router:learned --no-cloud`.
+
+**Cloud results.** With `GROQ_API_KEY` and `GEMINI_API_KEY` set, the headline numbers come from
+`python -m bench.run --split heldout --system router:learned` and the cloud baselines from
+`--system fixed:XL`, `fixed:XXL` and `fixed:XXL+rag`. One full held-out pass of the router uses roughly 100
+gpt-oss-120b calls and 40 Gemini calls, well inside the free daily limits; responses are cached, so a re-run
+is free. Router runs made with `--no-cloud` are saved with a `+local` suffix so the two never overwrite each
+other.
 
 System names: `router`, or `fixed:<TIER>[+think][+rag][+verify]`. Runs resume where they stopped, and model
 responses are cached in `data/cache.sqlite`, so re-runs cost no time or API budget. Compare systems on the
@@ -302,7 +309,7 @@ neuroroute/
 │   ├── planner.py       per-query execution plan, fixed baselines
 │   ├── router.py        execute → confidence → escalate/stop, execution trace
 │   ├── confidence.py    confidence signals + verifier
-│   ├── clients.py       Ollama + DeepSeek client (cache, rate limit, cost)
+│   ├── clients.py       Ollama + OpenAI-compatible APIs (Groq, Gemini): cache, rate limit, cost
 │   ├── infra.py         config, SQLite store, rate limiter, pricing, telemetry
 │   ├── retrieval.py     dense retrieval
 │   ├── asr.py           speech-to-text (faster-whisper)
@@ -310,7 +317,9 @@ neuroroute/
 ├── bench/               benchmark build, grading, runner
 ├── scripts/             smoke test, index builder, estimator training, ASR comparison
 ├── tests/               offline unit tests (no Ollama needed)
-├── docs/architecture.md design + hardware notes
+├── docs/                architecture, day-by-day build log, chart
+├── web/                 results website (React + Vite, deployed on Vercel)
+├── server/              demo API (FastAPI + Ollama; Docker image, not deployed, see DEPLOY.md)
 ├── app.py               Streamlit dashboard
 ├── config.yaml          tiers, prices, rate limits, budgets
 └── Makefile
@@ -320,8 +329,10 @@ See [docs/architecture.md](docs/architecture.md) for the design and [docs/progre
 
 ## Configuration
 
-All tiers, prices, rate limits and spend caps live in [`config.yaml`](config.yaml). The DeepSeek tier has a
-hard spend cap (`max_spend_usd`, default $5) and a daily call cap. Calls past either are refused.
+All tiers, prices, rate limits and caps live in [`config.yaml`](config.yaml). Each cloud provider has a
+requests-per-minute limit and a daily call cap set below its free plan (Groq 1,800 calls/day across both
+models, Gemini 480/day); calls past a cap are refused and the router moves to the other provider, then to
+the local models. A provider can also get a hard spend cap (`max_spend_usd`) if a paid plan is used.
 
 ## Development
 

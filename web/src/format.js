@@ -19,13 +19,11 @@ export const GROUP_COLOR = {
   fixed: "var(--series-fixed)",
   local: "var(--series-local)",
   cloud: "var(--series-cloud)",
-  "fixed-cloud": "var(--series-fixed-cloud)",
 };
 export const GROUP_LABEL = {
   fixed: "Fixed pipeline",
   local: "NeuroRoute, local only",
   cloud: "NeuroRoute, cloud allowed",
-  "fixed-cloud": "Fixed pipeline (cloud)",
 };
 export const TYPE_LABEL = {
   arithmetic: "Arithmetic",

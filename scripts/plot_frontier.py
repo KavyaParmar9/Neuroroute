@@ -71,13 +71,13 @@ def main():
   .bg {{ fill: #ffffff; }} .t1 {{ fill: #191919; font-size: 15px; font-weight: 600; }} .t2 {{ fill: #191919; font-size: 13px; font-weight: 600; }}
   .ax {{ fill: #666666; font-size: 11px; }} .lab {{ fill: #191919; }} .grid {{ stroke: #e6e6e6; stroke-width: 1; }}
   .base {{ stroke: #b3b3b3; stroke-width: 1; }}
-  .fixed {{ fill: #257de0; }} .local {{ fill: #f47230; }} .cloud {{ fill: #00b894; }}
+  .fixed {{ fill: #6a4ce2; }} .local {{ fill: #ea580c; }} .cloud {{ fill: #0d9488; }}
   circle, rect, path {{ stroke: #ffffff; stroke-width: 2; }}
   @media (prefers-color-scheme: dark) {{
-    .bg {{ fill: #191919; }} .t1, .t2, .lab {{ fill: #efefef; }} .ax {{ fill: #9c9c9c; }}
+    .bg {{ fill: #0f1617; }} .t1, .t2, .lab {{ fill: #e8f1f0; }} .ax {{ fill: #9fb2b0; }}
     .grid {{ stroke: #333333; }} .base {{ stroke: #555555; }}
-    .fixed {{ fill: #338ced; }} .local {{ fill: #e76624; }} .cloud {{ fill: #00a888; }}
-    circle, rect, path {{ stroke: #191919; }}
+    .fixed {{ fill: #9887ef; }} .local {{ fill: #f2711c; }} .cloud {{ fill: #13a594; }}
+    circle, rect, path {{ stroke: #0f1617; }}
   }}
 </style>
 <rect class="bg" width="{W}" height="{H}" rx="8"/>
