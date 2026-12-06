@@ -4,6 +4,7 @@ import progress from "./data/progress.md?raw";
 import Demo from "./components/Demo.jsx";
 import Frontier from "./components/Frontier.jsx";
 import Calibration from "./components/Calibration.jsx";
+import ThemeToggle from "./components/ThemeToggle.jsx";
 import { GROUP_COLOR, TYPE_LABEL, pct, secs, usd } from "./format.js";
 
 const REPO = "https://github.com/KavyaParmar9/Neuroroute";
@@ -198,6 +199,7 @@ export default function App() {
             <a href="#try">Try it</a><a href="#results">Results</a><a href="#how">How it works</a>
             <a href="#log">Build log</a><a href={REPO}>GitHub</a>
           </div>
+          <ThemeToggle />
         </div>
       </nav>
       <main className="wrap">

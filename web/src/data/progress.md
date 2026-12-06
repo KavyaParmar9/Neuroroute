@@ -232,3 +232,18 @@ asking for the exact span, tuned on non-held-out SQuAD; Gemini as a second cloud
 
 **Next (Day 5):** demo video; final README pass; decide on the second Gemini key; optional: use reasoning
 length as the cloud confidence score.
+
+## Days 5-6 · Dec 5-6
+
+**Submission polish**
+- README final pass: removed the remaining DeepSeek references, documented the Gemini key (`.env.example`),
+  how to reproduce the cloud results, the `web/` and `server/` folders, and the per-provider caps.
+- Website: teal / black / orange theme (white in light mode, teal-tinted black in dark mode) with a light/dark
+  toggle that follows the device setting until clicked. Chart colours re-validated for colour-blind readers in
+  both modes: NeuroRoute teal, NeuroRoute local-only orange, fixed baselines violet (slate failed: too close to
+  teal under red-green colour blindness). The README chart uses the same colours.
+- Demo video (3:18, 1080p, narrated with the open-source Kokoro TTS, subtitles): 8 real router runs made on
+  Dec 6 (calculator, small talk, Gemini math, gpt-oss-120b MCQ and high-risk, retrieval, image, audio), a
+  failover run with the Groq key blanked (Gemini answered), the held-out results and the website. 5 cloud
+  calls. Kept outside the repo (`../demo-video/`).
+- Not done (by choice): reasoning length as the cloud confidence score; the second Gemini key stays unused.
